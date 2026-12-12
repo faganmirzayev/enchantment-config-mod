@@ -5,6 +5,8 @@ import net.fabricmc.fabric.api.client.networking.v1.ClientConfigurationNetworkin
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 
+import net.minecraft.client.Minecraft;
+
 import net.fagan.enchantmentconfig.EnchantmentConfig;
 import net.fagan.enchantmentconfig.config.ConfigData;
 import net.fagan.enchantmentconfig.config.EffectiveConfig;
@@ -42,7 +44,7 @@ public final class ClientSyncedConfig {
 	}
 
 	static void register() {
-		EffectiveConfig.setRemoteSource(ClientSyncedConfig::get);
+		EffectiveConfig.setRemoteSource(ClientSyncedConfig::get, ClientSyncedConfig::isClientThread);
 
 		ClientConfigurationConnectionEvents.INIT.register((listener, client) -> reset(Status.AWAITING));
 		ClientConfigurationNetworking.registerGlobalReceiver(ConfigSyncPayload.TYPE, (payload, context) -> accept(payload));
@@ -57,6 +59,11 @@ public final class ClientSyncedConfig {
 		});
 		ClientPlayConnectionEvents.DISCONNECT.register((listener, client) -> reset(Status.DISCONNECTED));
 		ClientConfigurationConnectionEvents.DISCONNECT.register((listener, client) -> reset(Status.DISCONNECTED));
+	}
+
+	private static boolean isClientThread() {
+		Minecraft client = Minecraft.getInstance();
+		return client != null && client.isSameThread();
 	}
 
 	private static void accept(ConfigSyncPayload payload) {

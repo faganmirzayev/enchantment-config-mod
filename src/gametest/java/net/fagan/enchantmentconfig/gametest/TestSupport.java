@@ -58,6 +58,7 @@ final class TestSupport {
 		try {
 			Files.deleteIfExists(configPath());
 			Files.deleteIfExists(configPath().resolveSibling(configPath().getFileName() + ".v0.bak"));
+			Files.deleteIfExists(configPath().resolveSibling(configPath().getFileName() + ".v1.bak"));
 		} catch (IOException e) {
 			throw new UncheckedIOException(e);
 		}

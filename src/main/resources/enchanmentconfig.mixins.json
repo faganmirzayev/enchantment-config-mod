@@ -2,9 +2,17 @@
 	"required": true,
 	"package": "net.fagan.enchantmentconfig.mixin",
 	"compatibilityLevel": "JAVA_25",
+	"mixinextras": {
+		"minVersion": "0.5.5"
+	},
 	"mixins": [
+		"AnvilMenuMixin",
 		"EnchantmentBuilderAccessor",
 		"EnchantmentMixin",
+		"GrindstoneInputSlotMixin",
+		"GrindstoneMenuAccessor",
+		"GrindstoneMenuMixin",
+		"GrindstoneResultSlotMixin",
 		"TagLoaderMixin"
 	],
 	"injectors": {

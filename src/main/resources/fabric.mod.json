@@ -3,7 +3,7 @@
 	"id": "enchanmentconfig",
 	"version": "${version}",
 	"name": "Enchantment Config",
-	"description": "Configure enchantment availability, levels, weights, supported items and conflicts from a server-side config file and commands.",
+	"description": "Configure enchantment availability, levels, weights, supported items, conflicts, anvil costs and grindstone behavior from a server-side config file and commands.",
 	"authors": [
 		"Me!"
 	],
@@ -23,7 +23,11 @@
 		]
 	},
 	"mixins": [
-		"enchanmentconfig.mixins.json"
+		"enchanmentconfig.mixins.json",
+		{
+			"config": "enchanmentconfig.client.mixins.json",
+			"environment": "client"
+		}
 	],
 	"depends": {
 		"fabricloader": ">=0.20.1",

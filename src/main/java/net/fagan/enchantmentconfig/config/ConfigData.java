@@ -15,8 +15,14 @@ import org.jspecify.annotations.Nullable;
  * Immutable snapshot of the whole config. Snapshots are swapped atomically by {@link ConfigManager},
  * so they can be read safely from the parallel registry-loading threads.
  */
-public record ConfigData(boolean noConflicts, Map<Identifier, EnchantmentSettings> enchantments) {
-	public static final ConfigData EMPTY = new ConfigData(false, Map.of());
+public record ConfigData(
+		boolean noConflicts,
+		AnvilSettings anvil,
+		GrindstoneSettings grindstone,
+		Map<Identifier, EnchantmentSettings> enchantments
+) {
+	/** Vanilla behavior everywhere. */
+	public static final ConfigData EMPTY = new ConfigData(false, AnvilSettings.VANILLA, GrindstoneSettings.VANILLA, Map.of());
 	/** Upper bound on configured enchantments; far above any real modpack, but bounds file and packet size. */
 	public static final int MAX_ENCHANTMENTS = 4096;
 
@@ -38,13 +44,25 @@ public record ConfigData(boolean noConflicts, Map<Identifier, EnchantmentSetting
 	}
 
 	public ConfigData withNoConflicts(boolean value) {
-		return new ConfigData(value, enchantments);
+		return new ConfigData(value, anvil, grindstone, enchantments);
+	}
+
+	public ConfigData withAnvil(AnvilSettings value) {
+		return new ConfigData(noConflicts, value, grindstone, enchantments);
+	}
+
+	public ConfigData withGrindstone(GrindstoneSettings value) {
+		return new ConfigData(noConflicts, anvil, value, enchantments);
+	}
+
+	public ConfigData withEnchantments(Map<Identifier, EnchantmentSettings> value) {
+		return new ConfigData(noConflicts, anvil, grindstone, value);
 	}
 
 	public ConfigData with(Identifier id, EnchantmentSettings settings) {
 		Map<Identifier, EnchantmentSettings> copy = new LinkedHashMap<>(enchantments);
 		copy.put(id, settings);
-		return new ConfigData(noConflicts, copy);
+		return withEnchantments(copy);
 	}
 
 	public Set<Identifier> disabledIds() {

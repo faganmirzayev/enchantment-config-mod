@@ -46,9 +46,9 @@ public class EnchantmentConfig implements ModInitializer {
 
 		ConfigData config = ConfigManager.get();
 		long unknown = config.enchantments().keySet().stream().filter(id -> DataPackDefaults.get(id) == null).count();
-		LOGGER.info("Enchantment Config applied: {} definitions changed, {} disabled ({} tag entries removed), no_conflicts={}, {} config entries for enchantments that are not loaded",
+		LOGGER.info("Enchantment Config applied: {} definitions changed, {} disabled ({} tag entries removed), no_conflicts={}, {} config entries for enchantments that are not loaded, {}, {}",
 				DefinitionModifier.modifiedCount(), config.disabledIds().size(), AcquisitionTagFilter.lastRemovedCount(),
-				config.noConflicts(), unknown);
+				config.noConflicts(), unknown, config.anvil(), config.grindstone());
 	}
 
 	public static Identifier id(String path) {

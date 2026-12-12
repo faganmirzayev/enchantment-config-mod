@@ -16,11 +16,14 @@ import com.google.gson.JsonPrimitive;
  */
 final class ConfigMigrator {
 	static final String VERSION_FIELD = "config_version";
-	static final int CURRENT_VERSION = 1;
+	static final int CURRENT_VERSION = 2;
 
 	/** {@code STEPS.get(n)} migrates version {@code n} to {@code n + 1}. */
 	private static final List<UnaryOperator<JsonObject>> STEPS = List.of(
 			// 0 -> 1: phase-1 files had no version field; the format is otherwise unchanged.
+			root -> root,
+			// 1 -> 2: added the optional "anvil" and "grindstone" sections; absent means vanilla, so
+			// nothing to rewrite. The migrated file is saved with both sections filled in.
 			root -> root);
 
 	static {

@@ -9,6 +9,7 @@ import java.util.function.UnaryOperator;
 
 import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.builder.ArgumentBuilder;
+import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import com.mojang.brigadier.builder.RequiredArgumentBuilder;
 import com.mojang.brigadier.context.CommandContext;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
@@ -44,13 +45,18 @@ public final class EnchConfigCommand {
 	private EnchConfigCommand() { }
 
 	public static void register(CommandDispatcher<CommandSourceStack> dispatcher) {
+		LiteralArgumentBuilder<CommandSourceStack> get = Commands.literal("get");
+		LiteralArgumentBuilder<CommandSourceStack> set = Commands.literal("set");
+		GlobalSettingsCommand.addGet(get);
+		GlobalSettingsCommand.addSet(set);
+
 		// Reading is open to everyone; anything that writes the file or reloads needs op (gamemaster level).
 		dispatcher.register(Commands.literal("enchconfig")
 				.then(Commands.literal("list").executes(c -> list(c.getSource())))
-				.then(Commands.literal("get")
+				.then(get
 						.then(Commands.literal("global").then(Commands.literal("no_conflicts").executes(c -> getNoConflicts(c.getSource()))))
 						.then(withGetSettings(enchantmentArgument().executes(c -> getAll(c.getSource(), enchantment(c))))))
-				.then(Commands.literal("set").requires(Commands.hasPermission(CommandPermissionLevels.LEVEL_GAMEMASTERS))
+				.then(set.requires(Commands.hasPermission(CommandPermissionLevels.LEVEL_GAMEMASTERS))
 						.then(Commands.literal("global").then(Commands.literal("no_conflicts")
 								.then(Commands.argument(VALUE, BooleanArgument.bool()).executes(c -> setNoConflicts(c.getSource(), BooleanArgument.getBool(c, VALUE))))))
 						.then(enchantmentArgument()
@@ -105,6 +111,7 @@ public final class EnchConfigCommand {
 	private static int list(CommandSourceStack source) {
 		ConfigData config = ConfigManager.get();
 		source.sendSuccess(() -> Component.literal("Enchantment Config (" + ConfigManager.path().getFileName() + "), no_conflicts=" + config.noConflicts() + ":"), false);
+		GlobalSettingsCommand.summaryLines(config).forEach(line -> source.sendSuccess(() -> Component.literal(" " + line), false));
 		config.enchantments().forEach((id, s) -> source.sendSuccess(() -> Component.literal(" " + summary(id, s)), false));
 		return config.enchantments().size();
 	}
@@ -185,12 +192,12 @@ public final class EnchConfigCommand {
 		boolean saved = save(source, config -> {
 			Map<Identifier, EnchantmentSettings> reset = new LinkedHashMap<>();
 			config.enchantments().keySet().forEach(id -> reset.put(id, defaultsOf(id)));
-			return new ConfigData(false, reset);
+			return ConfigData.EMPTY.withEnchantments(reset);
 		});
 		if (!saved) {
 			return 0;
 		}
-		source.sendSuccess(() -> Component.literal("Reset every enchantment and no_conflicts. " + timingNote()), true);
+		source.sendSuccess(() -> Component.literal("Reset every enchantment, no_conflicts and the anvil/grindstone rules. " + timingNote()), true);
 		reloadDataPacks(source);
 		return 1;
 	}
@@ -212,7 +219,7 @@ public final class EnchConfigCommand {
 
 	// --- helpers ---
 
-	private static boolean save(CommandSourceStack source, UnaryOperator<ConfigData> change) {
+	static boolean save(CommandSourceStack source, UnaryOperator<ConfigData> change) {
 		try {
 			ConfigManager.update(change);
 			return true;
@@ -238,6 +245,7 @@ public final class EnchConfigCommand {
 
 	private static String timingNote() {
 		return "enabled: " + Setting.Timing.DATA_RELOAD.description + "; conflicts/supported_items: " + Setting.Timing.IMMEDIATE.description
+				+ "; anvil/grindstone: " + Setting.Timing.IMMEDIATE.description
 				+ "; max_level/weight: " + Setting.Timing.RESTART.description + ".";
 	}
 

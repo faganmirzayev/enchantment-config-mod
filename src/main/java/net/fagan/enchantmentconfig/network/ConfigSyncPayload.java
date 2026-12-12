@@ -15,8 +15,10 @@ import net.minecraft.resources.Identifier;
 import org.jspecify.annotations.Nullable;
 
 import net.fagan.enchantmentconfig.EnchantmentConfig;
+import net.fagan.enchantmentconfig.config.AnvilSettings;
 import net.fagan.enchantmentconfig.config.ConfigData;
 import net.fagan.enchantmentconfig.config.EnchantmentSettings;
+import net.fagan.enchantmentconfig.config.GrindstoneSettings;
 
 /**
  * Server-to-client copy of the server's full config. There is deliberately no client-to-server
@@ -27,7 +29,8 @@ import net.fagan.enchantmentconfig.config.EnchantmentSettings;
  * disconnect it. Bump {@link #PROTOCOL} whenever the wire layout changes.
  */
 public record ConfigSyncPayload(int protocol, @Nullable ConfigData config) implements CustomPacketPayload {
-	public static final int PROTOCOL = 1;
+	/** 2: added the anvil and grindstone sections. */
+	public static final int PROTOCOL = 2;
 	public static final Type<ConfigSyncPayload> TYPE = new Type<>(EnchantmentConfig.id("config_sync"));
 	/** Upper bound for the split (large) payload; a vanilla-sized config is a few kilobytes. */
 	public static final int MAX_SIZE = 8 * 1024 * 1024;
@@ -49,6 +52,8 @@ public record ConfigSyncPayload(int protocol, @Nullable ConfigData config) imple
 
 		buf.writeVarInt(PROTOCOL);
 		buf.writeBoolean(payload.config.noConflicts());
+		writeAnvil(buf, payload.config.anvil());
+		writeGrindstone(buf, payload.config.grindstone());
 		buf.writeVarInt(payload.config.enchantments().size());
 		payload.config.enchantments().forEach((id, s) -> {
 			buf.writeIdentifier(id);
@@ -70,6 +75,8 @@ public record ConfigSyncPayload(int protocol, @Nullable ConfigData config) imple
 		}
 
 		boolean noConflicts = buf.readBoolean();
+		AnvilSettings anvil = readAnvil(buf);
+		GrindstoneSettings grindstone = readGrindstone(buf);
 		int count = readCount(buf, ConfigData.MAX_ENCHANTMENTS);
 		Map<Identifier, EnchantmentSettings> enchantments = new LinkedHashMap<>();
 		for (int i = 0; i < count; i++) {
@@ -80,7 +87,41 @@ public record ConfigSyncPayload(int protocol, @Nullable ConfigData config) imple
 			enchantments.put(id, new EnchantmentSettings(enabled, maxLevel, weight, readIds(buf), readIds(buf), readIds(buf), readIds(buf)));
 		}
 
-		return new ConfigSyncPayload(protocol, new ConfigData(noConflicts, enchantments));
+		return new ConfigSyncPayload(protocol, new ConfigData(noConflicts, anvil, grindstone, enchantments));
+	}
+
+	private static void writeAnvil(FriendlyByteBuf buf, AnvilSettings anvil) {
+		buf.writeBoolean(anvil.tooExpensiveEnabled());
+		buf.writeVarInt(anvil.tooExpensiveCap());
+		buf.writeDouble(anvil.priorWorkPenaltyMultiplier());
+		buf.writeDouble(anvil.bookCostMultiplier());
+		buf.writeDouble(anvil.itemCostMultiplier());
+		buf.writeBoolean(anvil.sameLevelUpgrade());
+	}
+
+	/** Clamps like the file loader does, so a bad packet cannot produce an invalid record. */
+	private static AnvilSettings readAnvil(FriendlyByteBuf buf) {
+		return new AnvilSettings(
+				buf.readBoolean(),
+				Math.clamp(buf.readVarInt(), AnvilSettings.MIN_CAP, AnvilSettings.MAX_CAP),
+				readMultiplier(buf),
+				readMultiplier(buf),
+				readMultiplier(buf),
+				buf.readBoolean());
+	}
+
+	private static void writeGrindstone(FriendlyByteBuf buf, GrindstoneSettings grindstone) {
+		buf.writeDouble(grindstone.xpRefundMultiplier());
+		buf.writeBoolean(grindstone.transferToBook());
+	}
+
+	private static GrindstoneSettings readGrindstone(FriendlyByteBuf buf) {
+		return new GrindstoneSettings(readMultiplier(buf), buf.readBoolean());
+	}
+
+	private static double readMultiplier(FriendlyByteBuf buf) {
+		double value = buf.readDouble();
+		return Double.isNaN(value) ? 1.0 : Math.clamp(value, AnvilSettings.MIN_MULTIPLIER, AnvilSettings.MAX_MULTIPLIER);
 	}
 
 	private static void writeIds(FriendlyByteBuf buf, List<Identifier> ids) {

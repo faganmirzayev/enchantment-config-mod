@@ -8,6 +8,8 @@
 		"fabric-client-gametest": [
 			"net.fagan.enchantmentconfig.gametest.SingleplayerConfigTest",
 			"net.fagan.enchantmentconfig.gametest.DedicatedServerSyncTest",
+			"net.fagan.enchantmentconfig.gametest.AnvilMultiplayerTest",
+			"net.fagan.enchantmentconfig.gametest.GrindstoneMultiplayerTest",
 			"net.fagan.enchantmentconfig.gametest.ServerWithoutModTest"
 		]
 	},
