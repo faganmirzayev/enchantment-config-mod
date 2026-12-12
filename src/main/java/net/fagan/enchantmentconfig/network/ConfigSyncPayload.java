@@ -1,0 +1,112 @@
+package net.fagan.enchantmentconfig.network;
+
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+import io.netty.handler.codec.DecoderException;
+
+import net.minecraft.network.FriendlyByteBuf;
+import net.minecraft.network.codec.StreamCodec;
+import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
+import net.minecraft.resources.Identifier;
+
+import org.jspecify.annotations.Nullable;
+
+import net.fagan.enchantmentconfig.EnchantmentConfig;
+import net.fagan.enchantmentconfig.config.ConfigData;
+import net.fagan.enchantmentconfig.config.EnchantmentSettings;
+
+/**
+ * Server-to-client copy of the server's full config. There is deliberately no client-to-server
+ * counterpart: config changes only ever come from the server's file and its op-only commands.
+ *
+ * <p>The first field is a protocol version. A client that does not understand the version skips
+ * the rest and reports {@link #config()} as null instead of failing to decode, which would
+ * disconnect it. Bump {@link #PROTOCOL} whenever the wire layout changes.
+ */
+public record ConfigSyncPayload(int protocol, @Nullable ConfigData config) implements CustomPacketPayload {
+	public static final int PROTOCOL = 1;
+	public static final Type<ConfigSyncPayload> TYPE = new Type<>(EnchantmentConfig.id("config_sync"));
+	/** Upper bound for the split (large) payload; a vanilla-sized config is a few kilobytes. */
+	public static final int MAX_SIZE = 8 * 1024 * 1024;
+	public static final StreamCodec<FriendlyByteBuf, ConfigSyncPayload> CODEC = StreamCodec.of(ConfigSyncPayload::write, ConfigSyncPayload::read);
+
+	public static ConfigSyncPayload of(ConfigData config) {
+		return new ConfigSyncPayload(PROTOCOL, config);
+	}
+
+	@Override
+	public Type<ConfigSyncPayload> type() {
+		return TYPE;
+	}
+
+	private static void write(FriendlyByteBuf buf, ConfigSyncPayload payload) {
+		if (payload.config == null) {
+			throw new IllegalStateException("Cannot send a config sync without a config");
+		}
+
+		buf.writeVarInt(PROTOCOL);
+		buf.writeBoolean(payload.config.noConflicts());
+		buf.writeVarInt(payload.config.enchantments().size());
+		payload.config.enchantments().forEach((id, s) -> {
+			buf.writeIdentifier(id);
+			buf.writeBoolean(s.enabled());
+			buf.writeNullable(s.maxLevel(), FriendlyByteBuf::writeVarInt);
+			buf.writeNullable(s.weight(), FriendlyByteBuf::writeVarInt);
+			writeIds(buf, s.supportedItemsAdd());
+			writeIds(buf, s.supportedItemsRemove());
+			writeIds(buf, s.conflictsAdd());
+			writeIds(buf, s.conflictsRemove());
+		});
+	}
+
+	private static ConfigSyncPayload read(FriendlyByteBuf buf) {
+		int protocol = buf.readVarInt();
+		if (protocol != PROTOCOL) {
+			buf.skipBytes(buf.readableBytes());
+			return new ConfigSyncPayload(protocol, null);
+		}
+
+		boolean noConflicts = buf.readBoolean();
+		int count = readCount(buf, ConfigData.MAX_ENCHANTMENTS);
+		Map<Identifier, EnchantmentSettings> enchantments = new LinkedHashMap<>();
+		for (int i = 0; i < count; i++) {
+			Identifier id = buf.readIdentifier();
+			boolean enabled = buf.readBoolean();
+			Integer maxLevel = clamp(buf.readNullable(FriendlyByteBuf::readVarInt), EnchantmentSettings.MIN_LEVEL, EnchantmentSettings.MAX_LEVEL);
+			Integer weight = clamp(buf.readNullable(FriendlyByteBuf::readVarInt), EnchantmentSettings.MIN_WEIGHT, EnchantmentSettings.MAX_WEIGHT);
+			enchantments.put(id, new EnchantmentSettings(enabled, maxLevel, weight, readIds(buf), readIds(buf), readIds(buf), readIds(buf)));
+		}
+
+		return new ConfigSyncPayload(protocol, new ConfigData(noConflicts, enchantments));
+	}
+
+	private static void writeIds(FriendlyByteBuf buf, List<Identifier> ids) {
+		buf.writeVarInt(ids.size());
+		ids.forEach(buf::writeIdentifier);
+	}
+
+	private static List<Identifier> readIds(FriendlyByteBuf buf) {
+		int size = readCount(buf, EnchantmentSettings.MAX_LIST_SIZE);
+		List<Identifier> ids = new ArrayList<>(size);
+		for (int i = 0; i < size; i++) {
+			ids.add(buf.readIdentifier());
+		}
+		return ids;
+	}
+
+	/** Reads a collection size and rejects values a valid {@link ConfigData} can never have. */
+	private static int readCount(FriendlyByteBuf buf, int max) {
+		int count = buf.readVarInt();
+		if (count < 0 || count > max) {
+			throw new DecoderException("Enchantment Config sync: count " + count + " is outside 0.." + max);
+		}
+		return count;
+	}
+
+	private static @Nullable Integer clamp(@Nullable Integer value, int min, int max) {
+		return value == null ? null : Math.max(min, Math.min(max, value));
+	}
+}

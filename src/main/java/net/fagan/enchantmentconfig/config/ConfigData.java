@@ -17,8 +17,14 @@ import org.jspecify.annotations.Nullable;
  */
 public record ConfigData(boolean noConflicts, Map<Identifier, EnchantmentSettings> enchantments) {
 	public static final ConfigData EMPTY = new ConfigData(false, Map.of());
+	/** Upper bound on configured enchantments; far above any real modpack, but bounds file and packet size. */
+	public static final int MAX_ENCHANTMENTS = 4096;
 
 	public ConfigData {
+		if (enchantments.size() > MAX_ENCHANTMENTS) {
+			throw new IllegalArgumentException(enchantments.size() + " enchantment entries; the limit is " + MAX_ENCHANTMENTS);
+		}
+
 		// Keep a stable, sorted order so the written file is easy to diff and read.
 		Map<Identifier, EnchantmentSettings> sorted = new LinkedHashMap<>();
 		enchantments.entrySet().stream()

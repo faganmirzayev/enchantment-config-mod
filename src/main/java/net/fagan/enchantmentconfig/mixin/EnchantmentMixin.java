@@ -9,14 +9,14 @@ import net.minecraft.core.Holder;
 import net.minecraft.world.item.enchantment.Enchantment;
 
 import net.fagan.enchantmentconfig.apply.ConflictRules;
-import net.fagan.enchantmentconfig.config.ConfigManager;
+import net.fagan.enchantmentconfig.config.EffectiveConfig;
 
 /** {@code areCompatible} is the only place vanilla reads {@code exclusiveSet}, so it is the single hook for conflict rules. */
 @Mixin(Enchantment.class)
 abstract class EnchantmentMixin {
 	@Inject(method = "areCompatible", at = @At("HEAD"), cancellable = true)
 	private static void enchanmentconfig$applyConflictRules(Holder<Enchantment> a, Holder<Enchantment> b, CallbackInfoReturnable<Boolean> cir) {
-		Boolean forced = ConflictRules.areCompatible(ConfigManager.get(), a, b);
+		Boolean forced = ConflictRules.areCompatible(EffectiveConfig.get(), a, b);
 		if (forced != null) {
 			cir.setReturnValue(forced);
 		}

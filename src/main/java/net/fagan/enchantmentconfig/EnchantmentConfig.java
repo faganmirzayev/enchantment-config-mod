@@ -16,6 +16,7 @@ import net.fagan.enchantmentconfig.apply.SupportedItemRules;
 import net.fagan.enchantmentconfig.command.EnchConfigCommand;
 import net.fagan.enchantmentconfig.config.ConfigData;
 import net.fagan.enchantmentconfig.config.ConfigManager;
+import net.fagan.enchantmentconfig.network.ConfigSync;
 
 /** Common entrypoint: wires config loading, the appliers and the command into the server lifecycle. */
 public class EnchantmentConfig implements ModInitializer {
@@ -28,6 +29,7 @@ public class EnchantmentConfig implements ModInitializer {
 		// and at the start of every data-pack reload, so /reload also picks up file edits.
 		DefinitionModifier.register();
 		SupportedItemRules.register();
+		ConfigSync.register();
 		ServerLifecycleEvents.START_DATA_PACK_RELOAD.register((server, resources) -> ConfigManager.reloadFromDisk());
 		ServerLifecycleEvents.SERVER_STARTED.register(server -> {
 			ConfigManager.addMissing(DataPackDefaults.all());
@@ -39,8 +41,7 @@ public class EnchantmentConfig implements ModInitializer {
 
 	private static void logSummary() {
 		if (!ConfigManager.isFileWritable()) {
-			LOGGER.warn("Enchantment Config: {} is malformed, so vanilla behavior is active; fix it and run /enchconfig reload", ConfigManager.path());
-			return;
+			LOGGER.warn("Enchantment Config: {} will not be written: {}", ConfigManager.path(), ConfigManager.readOnlyReason());
 		}
 
 		ConfigData config = ConfigManager.get();

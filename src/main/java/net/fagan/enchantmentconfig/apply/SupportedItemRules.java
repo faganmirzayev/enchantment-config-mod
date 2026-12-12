@@ -10,7 +10,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.enchantment.Enchantment;
 
 import net.fagan.enchantmentconfig.config.EnchantmentSettings;
-import net.fagan.enchantmentconfig.config.ConfigManager;
+import net.fagan.enchantmentconfig.config.EffectiveConfig;
 
 /**
  * Applies {@code supported_items} add/remove when the game asks whether an item can take an enchantment.
@@ -34,7 +34,7 @@ public final class SupportedItemRules {
 
 	private static TriState allow(Holder<Enchantment> enchantment, ItemStack target, EnchantingContext context) {
 		Identifier enchantmentId = enchantment.unwrapKey().map(k -> k.identifier()).orElse(null);
-		EnchantmentSettings settings = enchantmentId == null ? null : ConfigManager.get().get(enchantmentId);
+		EnchantmentSettings settings = enchantmentId == null ? null : EffectiveConfig.get().get(enchantmentId);
 		if (settings == null || settings.supportedItemsAdd().isEmpty() && settings.supportedItemsRemove().isEmpty()) {
 			return TriState.DEFAULT;
 		}

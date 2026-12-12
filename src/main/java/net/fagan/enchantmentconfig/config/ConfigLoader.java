@@ -45,7 +45,8 @@ final class ConfigLoader {
 	sealed interface Result {
 		record Missing() implements Result { }
 
-		record Loaded(ConfigData data) implements Result { }
+		/** {@code fileVersion} is the format version the file was written with, before migration. */
+		record Loaded(ConfigData data, int fileVersion) implements Result { }
 
 		record Malformed(String reason) implements Result { }
 	}
@@ -68,11 +69,23 @@ final class ConfigLoader {
 			return new Result.Malformed("top level must be a JSON object");
 		}
 
-		return new Result.Loaded(parseRoot(root.getAsJsonObject()));
+		int version = ConfigMigrator.versionOf(root.getAsJsonObject());
+		if (version < 0) {
+			return new Result.Malformed("'" + ConfigMigrator.VERSION_FIELD + "' must be a whole number >= 0");
+		}
+
+		if (version > ConfigMigrator.CURRENT_VERSION) {
+			LOGGER.warn("Config: {} is format version {}, but this mod version only understands up to {}; loading what it can",
+					path, version, ConfigMigrator.CURRENT_VERSION);
+		}
+
+		ConfigMigrator.Migrated migrated = ConfigMigrator.migrate(root.getAsJsonObject(), version);
+		return new Result.Loaded(parseRoot(migrated.root()), version);
 	}
 
 	static void write(Path path, ConfigData data) throws IOException {
 		JsonObject root = new JsonObject();
+		root.addProperty(ConfigMigrator.VERSION_FIELD, ConfigMigrator.CURRENT_VERSION);
 		root.addProperty("no_conflicts", data.noConflicts());
 		JsonObject enchantments = new JsonObject();
 		data.enchantments().forEach((id, s) -> enchantments.add(id.toString(), toJson(s)));
@@ -105,7 +118,10 @@ final class ConfigLoader {
 		} else if (enchantmentsJson != null) {
 			for (Map.Entry<String, JsonElement> entry : enchantmentsJson.getAsJsonObject().entrySet()) {
 				Identifier id = Identifier.tryParse(entry.getKey());
-				if (id == null) {
+				if (enchantments.size() >= ConfigData.MAX_ENCHANTMENTS) {
+					LOGGER.warn("Config: more than {} enchantment entries; ignoring the rest", ConfigData.MAX_ENCHANTMENTS);
+					break;
+				} else if (id == null) {
 					LOGGER.warn("Config: '{}' is not a valid enchantment ID; skipping it", entry.getKey());
 				} else if (!entry.getValue().isJsonObject()) {
 					LOGGER.warn("Config: settings for {} must be an object; skipping it", id);
@@ -196,6 +212,11 @@ final class ConfigLoader {
 
 		List<Identifier> ids = new ArrayList<>();
 		for (JsonElement entry : element.getAsJsonArray()) {
+			if (ids.size() >= EnchantmentSettings.MAX_LIST_SIZE) {
+				LOGGER.warn("Config: {}.{} has more than {} entries; ignoring the rest", owner, key, EnchantmentSettings.MAX_LIST_SIZE);
+				break;
+			}
+
 			Identifier id = entry.isJsonPrimitive() && entry.getAsJsonPrimitive().isString() ? Identifier.tryParse(entry.getAsString()) : null;
 			if (id == null) {
 				LOGGER.warn("Config: {}.{} contains invalid ID {}; skipping it", owner, key, entry);

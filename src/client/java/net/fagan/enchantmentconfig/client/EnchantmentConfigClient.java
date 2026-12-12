@@ -2,9 +2,10 @@ package net.fagan.enchantmentconfig.client;
 
 import net.fabricmc.api.ClientModInitializer;
 
+/** Client entrypoint: only receives the server's config; the client never owns or edits config state. */
 public class EnchantmentConfigClient implements ClientModInitializer {
 	@Override
 	public void onInitializeClient() {
-		// This entrypoint is suitable for setting up client-specific logic, such as rendering.
+		ClientSyncedConfig.register();
 	}
 }

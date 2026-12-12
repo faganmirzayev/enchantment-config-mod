@@ -44,13 +44,13 @@ public final class EnchConfigCommand {
 	private EnchConfigCommand() { }
 
 	public static void register(CommandDispatcher<CommandSourceStack> dispatcher) {
+		// Reading is open to everyone; anything that writes the file or reloads needs op (gamemaster level).
 		dispatcher.register(Commands.literal("enchconfig")
-				.requires(Commands.hasPermission(CommandPermissionLevels.LEVEL_GAMEMASTERS))
 				.then(Commands.literal("list").executes(c -> list(c.getSource())))
 				.then(Commands.literal("get")
 						.then(Commands.literal("global").then(Commands.literal("no_conflicts").executes(c -> getNoConflicts(c.getSource()))))
 						.then(withGetSettings(enchantmentArgument().executes(c -> getAll(c.getSource(), enchantment(c))))))
-				.then(Commands.literal("set")
+				.then(Commands.literal("set").requires(Commands.hasPermission(CommandPermissionLevels.LEVEL_GAMEMASTERS))
 						.then(Commands.literal("global").then(Commands.literal("no_conflicts")
 								.then(Commands.argument(VALUE, BooleanArgument.bool()).executes(c -> setNoConflicts(c.getSource(), BooleanArgument.getBool(c, VALUE))))))
 						.then(enchantmentArgument()
@@ -64,8 +64,9 @@ public final class EnchConfigCommand {
 								.then(itemSetting(Setting.SUPPORTED_ITEMS_REMOVE, false))
 								.then(conflictSetting(Setting.CONFLICTS_ADD, true))
 								.then(conflictSetting(Setting.CONFLICTS_REMOVE, false))))
-				.then(Commands.literal("reload").executes(c -> reload(c.getSource())))
-				.then(Commands.literal("reset")
+				.then(Commands.literal("reload").requires(Commands.hasPermission(CommandPermissionLevels.LEVEL_GAMEMASTERS))
+						.executes(c -> reload(c.getSource())))
+				.then(Commands.literal("reset").requires(Commands.hasPermission(CommandPermissionLevels.LEVEL_GAMEMASTERS))
 						.then(Commands.literal("all").executes(c -> resetAll(c.getSource())))
 						.then(enchantmentArgument().executes(c -> reset(c.getSource(), enchantment(c))))));
 	}
@@ -196,7 +197,7 @@ public final class EnchConfigCommand {
 
 	private static int reload(CommandSourceStack source) {
 		if (!ConfigManager.reloadFromDisk()) {
-			source.sendFailure(Component.literal("The config file is not valid JSON; the previous settings stay active. See the server log for the error."));
+			source.sendFailure(Component.literal("The config file is not valid; the previous settings stay active. See the server log for the error."));
 			return 0;
 		}
 
@@ -218,6 +219,10 @@ public final class EnchConfigCommand {
 		} catch (IOException e) {
 			EnchantmentConfig.LOGGER.warn("Could not save config: {}", e.getMessage());
 			source.sendFailure(Component.literal("Could not save config: " + e.getMessage()));
+			return false;
+		} catch (IllegalArgumentException e) {
+			// A model limit (e.g. list size) was hit; the snapshot and file are unchanged.
+			source.sendFailure(Component.literal("Not changed: " + e.getMessage()));
 			return false;
 		}
 	}

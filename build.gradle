@@ -22,6 +22,18 @@ loom {
 	}
 }
 
+// Client gametests (part of Fabric API, no extra dependency): `./gradlew runClientGameTest` starts a real client
+// in build/run/clientGameTest and runs the tests in src/gametest against singleplayer and a dedicated server.
+fabricApi {
+	configureTests {
+		createSourceSet = true
+		modId = "enchanmentconfig-gametest"
+		enableGameTests = false
+		enableClientGameTests = true
+		eula = true
+	}
+}
+
 dependencies {
 	// To change the versions see the gradle.properties file
 	minecraft "com.mojang:minecraft:${project.minecraft_version}"
