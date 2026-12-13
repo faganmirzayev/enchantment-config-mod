@@ -20,6 +20,9 @@
 		],
 		"client": [
 			"net.fagan.enchantmentconfig.client.EnchantmentConfigClient"
+		],
+		"modmenu": [
+			"net.fagan.enchantmentconfig.client.gui.ModMenuIntegration"
 		]
 	},
 	"mixins": [
@@ -34,5 +37,9 @@
 		"minecraft": "~26.4",
 		"java": ">=25",
 		"fabric-api": "*"
+	},
+	"suggests": {
+		"yet_another_config_lib_v3": ">=3.9.12",
+		"modmenu": "*"
 	}
 }

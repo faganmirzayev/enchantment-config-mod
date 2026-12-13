@@ -1,11 +1,18 @@
 package net.fagan.enchantmentconfig.client;
 
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.CopyOnWriteArrayList;
+
 import net.fabricmc.fabric.api.client.networking.v1.ClientConfigurationConnectionEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientConfigurationNetworking;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 
 import net.minecraft.client.Minecraft;
+import net.minecraft.resources.Identifier;
+
+import org.jspecify.annotations.Nullable;
 
 import net.fagan.enchantmentconfig.EnchantmentConfig;
 import net.fagan.enchantmentconfig.config.ConfigData;
@@ -31,12 +38,28 @@ public final class ClientSyncedConfig {
 	}
 
 	private static volatile ConfigData config = ConfigData.EMPTY;
+	private static volatile Map<Identifier, ConfigSyncPayload.DataPackValues> defaults = Map.of();
 	private static volatile Status status = Status.DISCONNECTED;
+	private static final List<Runnable> LISTENERS = new CopyOnWriteArrayList<>();
 
 	private ClientSyncedConfig() { }
 
 	public static ConfigData get() {
 		return config;
+	}
+
+	/** The data pack max level and weight of an enchantment on this server, or null if the server did not load it. */
+	public static ConfigSyncPayload.@Nullable DataPackValues defaults(Identifier id) {
+		return defaults.get(id);
+	}
+
+	/** Runs on the client thread after every config the server sends, and after a disconnect. */
+	public static void addListener(Runnable listener) {
+		LISTENERS.add(listener);
+	}
+
+	public static void removeListener(Runnable listener) {
+		LISTENERS.remove(listener);
 	}
 
 	public static Status status() {
@@ -75,13 +98,25 @@ public final class ClientSyncedConfig {
 		}
 
 		config = payload.config();
+		defaults = payload.defaults();
 		status = Status.RECEIVED;
+		notifyListeners();
 		EnchantmentConfig.LOGGER.info("Received Enchantment Config from server: {} entries, {} disabled, no_conflicts={}",
 				config.enchantments().size(), config.disabledIds().size(), config.noConflicts());
 	}
 
 	private static void reset(Status newStatus) {
 		config = ConfigData.EMPTY;
+		defaults = Map.of();
 		status = newStatus;
+		notifyListeners();
+	}
+
+	private static void notifyListeners() {
+		// Receivers and connection events may run off-thread; screens must only be touched on the client thread.
+		Minecraft client = Minecraft.getInstance();
+		if (client != null && !LISTENERS.isEmpty()) {
+			client.execute(() -> LISTENERS.forEach(Runnable::run));
+		}
 	}
 }

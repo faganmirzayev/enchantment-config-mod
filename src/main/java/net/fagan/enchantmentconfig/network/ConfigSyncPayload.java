@@ -5,6 +5,7 @@ import java.util.EnumMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 
 import io.netty.handler.codec.DecoderException;
 
@@ -16,6 +17,7 @@ import net.minecraft.resources.Identifier;
 import org.jspecify.annotations.Nullable;
 
 import net.fagan.enchantmentconfig.EnchantmentConfig;
+import net.fagan.enchantmentconfig.apply.DataPackDefaults;
 import net.fagan.enchantmentconfig.config.AnvilSettings;
 import net.fagan.enchantmentconfig.config.ConfigData;
 import net.fagan.enchantmentconfig.config.EnchantabilitySettings;
@@ -36,21 +38,36 @@ import net.fagan.enchantmentconfig.config.TradeSettings;
  * <p>The first field is a protocol version. A client that does not understand the version skips
  * the rest and reports {@link #config()} as null instead of failing to decode, which would
  * disconnect it. Bump {@link #PROTOCOL} whenever the wire layout changes.
+ *
+ * <p>{@code defaults} carries each enchantment's data pack max level and weight. The client cannot
+ * read them from its own registry, because the server sends it the already-modified definitions,
+ * and the config screen needs them to show and reset to the defaults.
  */
-public record ConfigSyncPayload(int protocol, @Nullable ConfigData config) implements CustomPacketPayload {
+public record ConfigSyncPayload(int protocol, @Nullable ConfigData config, Map<Identifier, DataPackValues> defaults) implements CustomPacketPayload {
 	/**
 	 * 2: added the anvil and grindstone sections. 3: added enchanting_table, existing_items and
 	 * enchantability. 4: added villager_trades, loot, mob_equipment and per-enchantment
-	 * trade_max_level and sources.
+	 * trade_max_level and sources. 5: added the data pack defaults.
 	 */
-	public static final int PROTOCOL = 4;
+	public static final int PROTOCOL = 5;
 	public static final Type<ConfigSyncPayload> TYPE = new Type<>(EnchantmentConfig.id("config_sync"));
 	/** Upper bound for the split (large) payload; a vanilla-sized config is a few kilobytes. */
 	public static final int MAX_SIZE = 8 * 1024 * 1024;
 	public static final StreamCodec<FriendlyByteBuf, ConfigSyncPayload> CODEC = StreamCodec.of(ConfigSyncPayload::write, ConfigSyncPayload::read);
 
+	/** An enchantment's max level and weight as its data pack defined them, before this mod's changes. */
+	public record DataPackValues(int maxLevel, int weight) { }
+
+	public ConfigSyncPayload {
+		defaults = Map.copyOf(defaults);
+	}
+
+	/** The current snapshot plus the data pack defaults recorded by the last registry load. */
 	public static ConfigSyncPayload of(ConfigData config) {
-		return new ConfigSyncPayload(PROTOCOL, config);
+		Map<Identifier, DataPackValues> defaults = new LinkedHashMap<>();
+		DataPackDefaults.all().forEach((id, s) -> defaults.put(id,
+				new DataPackValues(Objects.requireNonNull(s.maxLevel()), Objects.requireNonNull(s.weight()))));
+		return new ConfigSyncPayload(PROTOCOL, config, defaults);
 	}
 
 	@Override
@@ -89,13 +106,19 @@ public record ConfigSyncPayload(int protocol, @Nullable ConfigData config) imple
 			buf.writeBoolean(s.sources().loot());
 			buf.writeBoolean(s.sources().mobEquipment());
 		});
+		buf.writeVarInt(payload.defaults.size());
+		payload.defaults.forEach((id, values) -> {
+			buf.writeIdentifier(id);
+			buf.writeVarInt(values.maxLevel());
+			buf.writeVarInt(values.weight());
+		});
 	}
 
 	private static ConfigSyncPayload read(FriendlyByteBuf buf) {
 		int protocol = buf.readVarInt();
 		if (protocol != PROTOCOL) {
 			buf.skipBytes(buf.readableBytes());
-			return new ConfigSyncPayload(protocol, null);
+			return new ConfigSyncPayload(protocol, null, Map.of());
 		}
 
 		boolean noConflicts = buf.readBoolean();
@@ -123,8 +146,16 @@ public record ConfigSyncPayload(int protocol, @Nullable ConfigData config) imple
 			enchantments.put(id, new EnchantmentSettings(enabled, maxLevel, weight, itemsAdd, itemsRemove, conflictsAdd, conflictsRemove, tradeMaxLevel, sources));
 		}
 
+		int defaultCount = readCount(buf, ConfigData.MAX_ENCHANTMENTS);
+		Map<Identifier, DataPackValues> defaults = new LinkedHashMap<>();
+		for (int i = 0; i < defaultCount; i++) {
+			defaults.put(buf.readIdentifier(), new DataPackValues(
+					Math.clamp(buf.readVarInt(), EnchantmentSettings.MIN_LEVEL, EnchantmentSettings.MAX_LEVEL),
+					Math.clamp(buf.readVarInt(), EnchantmentSettings.MIN_WEIGHT, EnchantmentSettings.MAX_WEIGHT)));
+		}
+
 		return new ConfigSyncPayload(protocol, new ConfigData(noConflicts, anvil, grindstone, enchantingTable, existingItems, enchantability,
-				trades, loot, mobEquipment, enchantments));
+				trades, loot, mobEquipment, enchantments), defaults);
 	}
 
 	private static void writeAnvil(FriendlyByteBuf buf, AnvilSettings anvil) {
