@@ -2,6 +2,7 @@ package net.fagan.enchantmentconfig.client.gui;
 
 import java.util.List;
 
+import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.ObjectSelectionList;
@@ -63,8 +64,11 @@ final class NamedEntryList extends ObjectSelectionList<NamedEntryList.Entry> {
 
 		@Override
 		public void extractContent(GuiGraphicsExtractor graphics, boolean hovered) {
-			graphics.text(minecraft.font, row.title(), getContentX(), getContentY() + 1, 0xFFFFFFFF);
-			graphics.text(minecraft.font, row.detail(), getContentX(), getContentY() + 12, 0xFF808080);
+			boolean titleCut = RowText.draw(graphics, minecraft.font, row.title(), getContentX(), getContentY() + 1, getContentWidth(), 0xFFFFFFFF);
+			boolean detailCut = RowText.draw(graphics, minecraft.font, row.detail(), getContentX(), getContentY() + 12, getContentWidth(), 0xFF808080);
+			if (hovered && (titleCut || detailCut)) {
+				RowText.tooltip(graphics, minecraft.font, List.of(row.title(), row.detail().copy().withStyle(ChatFormatting.GRAY)));
+			}
 		}
 
 		@Override

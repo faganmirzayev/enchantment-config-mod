@@ -208,6 +208,8 @@ public class EnchantmentListScreen extends Screen {
 		}
 
 		class Entry extends ObjectSelectionList.Entry<Entry> {
+			/** Space kept between the name and the "max/weight" text. */
+			private static final int NAME_GAP = 8;
 			private final EnchantmentInfo info;
 
 			Entry(EnchantmentInfo info) {
@@ -225,13 +227,19 @@ public class EnchantmentListScreen extends Screen {
 				Component levels = GuiText.t("list.levels", info.holder().value().getMaxLevel(), info.holder().value().getWeight());
 				int x = getContentX();
 				int y = getContentY();
-				graphics.text(font, name, x, y + 1, 0xFFFFFFFF);
-				graphics.text(font, levels, getContentRight() - font.width(levels), y + 1, 0xFFA0A0A0);
+				int levelsWidth = font.width(levels);
+				graphics.text(font, levels, getContentRight() - levelsWidth, y + 1, 0xFFA0A0A0);
+				// The name stops short of "max/weight", and the details line at the row's edge, so
+				// long modded names and long item lists don't run under the other text or the scrollbar.
+				boolean nameCut = RowText.draw(graphics, font, name, x, y + 1, getContentWidth() - levelsWidth - NAME_GAP, 0xFFFFFFFF);
 				MutableComponent details = Component.literal(info.id() + "  ·  " + info.modName() + "  ·  ");
 				for (int i = 0; i < info.itemTypes().size(); i++) {
 					details.append(i == 0 ? "" : ", ").append(EnchantmentInfo.itemTypeName(info.itemTypes().get(i)));
 				}
-				graphics.text(font, details, x, y + 12, 0xFF808080);
+				boolean detailsCut = RowText.draw(graphics, font, details, x, y + 12, getContentWidth(), 0xFF808080);
+				if (hovered && (nameCut || detailsCut)) {
+					RowText.tooltip(graphics, font, List.of(name, details.copy().withStyle(ChatFormatting.GRAY)));
+				}
 			}
 
 			@Override
