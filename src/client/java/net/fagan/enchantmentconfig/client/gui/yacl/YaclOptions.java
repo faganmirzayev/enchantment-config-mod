@@ -27,6 +27,9 @@ import net.minecraft.network.chat.MutableComponent;
 
 import net.fagan.enchantmentconfig.client.ClientSyncedConfig;
 import net.fagan.enchantmentconfig.client.gui.ConfigCommandSender;
+import net.fagan.enchantmentconfig.client.gui.GuiText;
+import net.fagan.enchantmentconfig.client.gui.Sharing;
+import net.fagan.enchantmentconfig.config.BalanceWarnings;
 
 /**
  * Builders shared by the YACL screens. Every option reads the synced config and, on save, sends a
@@ -39,28 +42,42 @@ final class YaclOptions {
 
 	private YaclOptions() { }
 
-	/** A tooltip: what the setting does, its default next to its current server value, and any notes. */
-	static OptionDescription describe(String what, Object defaultValue, Object current, String... notes) {
+	/**
+	 * A tooltip: what the setting does, its default next to its current server value, any notes, and
+	 * the balance warnings that concern {@code target} (an option key as {@link BalanceWarnings} names it).
+	 */
+	static OptionDescription describe(Component what, Object defaultValue, Object current, String target, Component... notes) {
 		List<Component> lines = new ArrayList<>();
-		lines.add(Component.literal(what));
+		lines.add(what);
 		lines.add(Component.empty());
-		MutableComponent values = Component.literal("Default: ").withStyle(ChatFormatting.GRAY)
+		MutableComponent values = GuiText.t("option.default").withStyle(ChatFormatting.GRAY)
 				.append(Component.literal(String.valueOf(defaultValue)).withStyle(ChatFormatting.WHITE))
-				.append(Component.literal("   Current: ").withStyle(ChatFormatting.GRAY))
+				.append(GuiText.t("option.current").withStyle(ChatFormatting.GRAY))
 				.append(Component.literal(String.valueOf(current)).withStyle(Objects.equals(defaultValue, current) ? ChatFormatting.WHITE : ChatFormatting.GOLD));
 		lines.add(values);
-		for (String note : notes) {
-			lines.add(Component.literal(note).withStyle(ChatFormatting.YELLOW));
+		for (Component note : notes) {
+			lines.add(note.copy().withStyle(ChatFormatting.YELLOW));
+		}
+		for (BalanceWarnings.Warning warning : Sharing.currentWarnings()) {
+			if (warning.targets().contains(target)) {
+				lines.add(GuiText.t("option.warning", warning.message()).withStyle(ChatFormatting.GOLD));
+			}
 		}
 		if (!ConfigCommandSender.canEdit()) {
-			lines.add(Component.literal("Read-only: only operators can change this.").withStyle(ChatFormatting.RED));
+			lines.add(GuiText.t("option.read_only").withStyle(ChatFormatting.RED));
 		}
 		return OptionDescription.of(lines.toArray(Component[]::new));
 	}
 
-	static Option<Boolean> bool(String name, OptionDescription description, boolean defaultValue, Supplier<Boolean> current, Consumer<Boolean> send) {
+	/** Whether any balance warning concerns {@code target}; such options get a marker in their name. */
+	static Component name(Component name, String target) {
+		boolean warned = Sharing.currentWarnings().stream().anyMatch(w -> w.targets().contains(target));
+		return warned ? name.copy().append(Component.literal(" \u26A0").withStyle(ChatFormatting.GOLD)) : name;
+	}
+
+	static Option<Boolean> bool(Component name, OptionDescription description, boolean defaultValue, Supplier<Boolean> current, Consumer<Boolean> send) {
 		return Option.<Boolean>createBuilder()
-				.name(Component.literal(name))
+				.name(name)
 				.description(description)
 				.binding(binding(defaultValue, current, send))
 				.controller(option -> BooleanControllerBuilder.create(option).coloured(true))
@@ -68,9 +85,9 @@ final class YaclOptions {
 				.build();
 	}
 
-	static Option<Integer> integer(String name, OptionDescription description, int min, int max, int defaultValue, Supplier<Integer> current, Consumer<Integer> send) {
+	static Option<Integer> integer(Component name, OptionDescription description, int min, int max, int defaultValue, Supplier<Integer> current, Consumer<Integer> send) {
 		return Option.<Integer>createBuilder()
-				.name(Component.literal(name))
+				.name(name)
 				.description(description)
 				.binding(binding(defaultValue, current, send))
 				.controller(option -> IntegerFieldControllerBuilder.create(option).range(min, max))
@@ -78,9 +95,9 @@ final class YaclOptions {
 				.build();
 	}
 
-	static Option<Double> decimal(String name, OptionDescription description, double min, double max, double defaultValue, Supplier<Double> current, Consumer<Double> send) {
+	static Option<Double> decimal(Component name, OptionDescription description, double min, double max, double defaultValue, Supplier<Double> current, Consumer<Double> send) {
 		return Option.<Double>createBuilder()
-				.name(Component.literal(name))
+				.name(name)
 				.description(description)
 				.binding(binding(defaultValue, current, send))
 				.controller(option -> DoubleFieldControllerBuilder.create(option).range(min, max))

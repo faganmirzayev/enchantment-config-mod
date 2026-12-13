@@ -84,18 +84,18 @@ public class ConfigGuiTest implements FabricClientGameTest {
 		check(filtered(context, EnchantmentFilter.NONE.withQuery("minecraft:fire_asp")).stream().anyMatch(i -> i.id().equals(mc("fire_aspect"))),
 				"search matches ids");
 
-		List<EnchantmentInfo> swords = filtered(context, EnchantmentFilter.NONE.withItemType("Sword"));
+		List<EnchantmentInfo> swords = filtered(context, EnchantmentFilter.NONE.withItemType("sword"));
 		check(swords.stream().anyMatch(i -> i.id().equals(mc("sweeping_edge"))) && swords.stream().noneMatch(i -> i.id().equals(mc("protection"))),
 				"item type filter Sword keeps Sweeping Edge and drops Protection");
 
-		List<EnchantmentInfo> boots = filtered(context, EnchantmentFilter.NONE.withItemType("Boots"));
+		List<EnchantmentInfo> boots = filtered(context, EnchantmentFilter.NONE.withItemType("boots"));
 		check(boots.stream().anyMatch(i -> i.id().equals(mc("feather_falling"))) && boots.stream().anyMatch(i -> i.id().equals(mc("protection")))
 				&& boots.stream().noneMatch(i -> i.id().equals(mc("sharpness"))), "item type filter Boots keeps Feather Falling and Protection, drops Sharpness");
 
 		String vanillaMod = all.stream().filter(i -> i.id().equals(SHARPNESS)).findFirst().orElseThrow().modName();
 		check(filtered(context, EnchantmentFilter.NONE.withMod(vanillaMod)).size() == registered, "mod filter '" + vanillaMod + "' keeps all vanilla enchantments");
 		check(filtered(context, EnchantmentFilter.NONE.withMod("no such mod")).isEmpty(), "mod filter with an unknown mod shows nothing");
-		check(filtered(context, new EnchantmentFilter("edge", vanillaMod, "Sword")).size() == 1, "search and filters combine");
+		check(filtered(context, new EnchantmentFilter("edge", vanillaMod, "sword")).size() == 1, "search and filters combine");
 	}
 
 	private static void readOnlyForNonOps(ClientGameTestContext context) {

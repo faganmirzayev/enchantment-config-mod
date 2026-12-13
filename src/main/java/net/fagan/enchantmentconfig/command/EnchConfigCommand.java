@@ -23,6 +23,7 @@ import net.minecraft.commands.arguments.ResourceArgument;
 import net.minecraft.core.Holder;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.enchantment.Enchantment;
@@ -83,6 +84,9 @@ public final class EnchConfigCommand {
 								.then(sourceSetting(Setting.SOURCE_VILLAGER_TRADES, AcquisitionSource.VILLAGER_TRADES))
 								.then(sourceSetting(Setting.SOURCE_LOOT, AcquisitionSource.LOOT))
 								.then(sourceSetting(Setting.SOURCE_MOB_EQUIPMENT, AcquisitionSource.MOB_EQUIPMENT))))
+				.then(PresetCommand.preset())
+				.then(PresetCommand.export())
+				.then(PresetCommand.importConfig())
 				.then(Commands.literal("reload").requires(Commands.hasPermission(CommandPermissionLevels.LEVEL_GAMEMASTERS))
 						.executes(c -> reload(c.getSource())))
 				.then(reset.requires(Commands.hasPermission(CommandPermissionLevels.LEVEL_GAMEMASTERS))
@@ -132,33 +136,33 @@ public final class EnchConfigCommand {
 
 	private static int list(CommandSourceStack source) {
 		ConfigData config = ConfigManager.get();
-		source.sendSuccess(() -> Component.literal("Enchantment Config (" + ConfigManager.path().getFileName() + "), no_conflicts=" + config.noConflicts() + ":"), false);
+		source.sendSuccess(() -> Messages.tr("list.header", "Enchantment Config (%s), no_conflicts=%s:", ConfigManager.path().getFileName().toString(), config.noConflicts()), false);
 		GlobalSettingsCommand.summaryLines(config).forEach(line -> source.sendSuccess(() -> Component.literal(" " + line), false));
-		source.sendSuccess(() -> Component.literal(" " + EnchantabilityCommand.summaryLine(config.enchantability())), false);
-		config.enchantments().forEach((id, s) -> source.sendSuccess(() -> Component.literal(" " + summary(id, s)), false));
+		source.sendSuccess(() -> Component.literal(" ").append(EnchantabilityCommand.summaryLine(config.enchantability())), false);
+		config.enchantments().forEach((id, s) -> source.sendSuccess(() -> Component.literal(" ").append(summary(id, s)), false));
 		return config.enchantments().size();
 	}
 
-	private static String summary(Identifier id, EnchantmentSettings s) {
-		StringBuilder line = new StringBuilder(id.toString()).append(": ").append(s.enabled() ? "enabled" : "DISABLED")
-				.append(", max_level ").append(Setting.MAX_LEVEL.format(s))
-				.append(", weight ").append(Setting.WEIGHT.format(s));
+	private static Component summary(Identifier id, EnchantmentSettings s) {
+		MutableComponent line = Messages.tr("list.entry", "%s: %s, max_level %s, weight %s", id.toString(),
+				s.enabled() ? Messages.tr("list.enabled", "enabled") : Messages.tr("list.disabled", "DISABLED"),
+				Setting.MAX_LEVEL.format(s), Setting.WEIGHT.format(s));
 		if (s.tradeMaxLevel() != null) {
-			line.append(", trade_max_level ").append(s.tradeMaxLevel());
+			line.append(Messages.tr("list.trade_max_level", ", trade_max_level %s", s.tradeMaxLevel()));
 		}
 		for (AcquisitionSource source : AcquisitionSource.values()) {
 			if (!s.sources().allows(source)) {
-				line.append(", no ").append(source.id());
+				line.append(Messages.tr("list.no_source", ", no %s", source.id()));
 			}
 		}
 		int edits = s.supportedItemsAdd().size() + s.supportedItemsRemove().size() + s.conflictsAdd().size() + s.conflictsRemove().size();
 		if (edits > 0) {
-			line.append(", ").append(edits).append(" item/conflict edits");
+			line.append(Messages.tr("list.edits", ", %s item/conflict edits", edits));
 		}
 		if (DataPackDefaults.get(id) == null) {
-			line.append(" (not loaded)");
+			line.append(Messages.tr("list.not_loaded", " (not loaded)"));
 		}
-		return line.toString();
+		return line;
 	}
 
 	private static int getAll(CommandSourceStack source, Holder.Reference<Enchantment> enchantment) {
@@ -166,16 +170,16 @@ public final class EnchConfigCommand {
 		EnchantmentSettings settings = settingsOf(ConfigManager.get(), id);
 		source.sendSuccess(() -> Component.literal(id + ":"), false);
 		for (Setting setting : Setting.values()) {
-			source.sendSuccess(() -> Component.literal(" " + setting.id + " = " + setting.format(settings)), false);
+			source.sendSuccess(() -> Component.literal(" " + setting.id + " = ").append(setting.format(settings)), false);
 		}
-		source.sendSuccess(() -> Component.literal(" in game now: max_level " + enchantment.value().getMaxLevel() + ", weight " + enchantment.value().getWeight()), false);
+		source.sendSuccess(() -> Messages.tr("get.in_game", " in game now: max_level %s, weight %s", enchantment.value().getMaxLevel(), enchantment.value().getWeight()), false);
 		return 1;
 	}
 
 	private static int get(CommandSourceStack source, Holder.Reference<Enchantment> enchantment, Setting setting) {
 		Identifier id = enchantment.key().identifier();
-		String value = setting.format(settingsOf(ConfigManager.get(), id));
-		source.sendSuccess(() -> Component.literal(id + " " + setting.id + " = " + value), false);
+		Component value = setting.format(settingsOf(ConfigManager.get(), id));
+		source.sendSuccess(() -> Component.literal(id + " " + setting.id + " = ").append(value), false);
 		return 1;
 	}
 
@@ -193,8 +197,8 @@ public final class EnchConfigCommand {
 			return 0;
 		}
 
-		String value = setting.format(settingsOf(ConfigManager.get(), id));
-		source.sendSuccess(() -> Component.literal("Set " + id + " " + setting.id + " = " + value + " (" + setting.timing.description + ")"), true);
+		Component value = setting.format(settingsOf(ConfigManager.get(), id));
+		source.sendSuccess(() -> Messages.tr("set", "Set %s = %s (%s)", id + " " + setting.id, value, setting.timing.description()), true);
 		if (setting.timing == Setting.Timing.DATA_RELOAD) {
 			reloadDataPacks(source);
 		}
@@ -205,7 +209,7 @@ public final class EnchConfigCommand {
 		if (!save(source, config -> config.withNoConflicts(value))) {
 			return 0;
 		}
-		source.sendSuccess(() -> Component.literal("Set no_conflicts = " + value + " (" + Setting.Timing.IMMEDIATE.description + ")"), true);
+		source.sendSuccess(() -> Messages.tr("set", "Set %s = %s (%s)", "no_conflicts", value, Setting.Timing.IMMEDIATE.description()), true);
 		return 1;
 	}
 
@@ -214,7 +218,7 @@ public final class EnchConfigCommand {
 		if (!save(source, config -> config.with(id, defaultsOf(id)))) {
 			return 0;
 		}
-		source.sendSuccess(() -> Component.literal("Reset " + id + " to its data pack values. " + timingNote()), true);
+		source.sendSuccess(() -> Messages.tr("reset", "Reset %s to its data pack values. %s", id.toString(), timingNote()), true);
 		reloadDataPacks(source);
 		return 1;
 	}
@@ -228,23 +232,24 @@ public final class EnchConfigCommand {
 		if (!saved) {
 			return 0;
 		}
-		source.sendSuccess(() -> Component.literal("Reset every enchantment, no_conflicts, the anvil, grindstone and enchanting table rules, existing_items, enchantability, villager_trades, loot and mob_equipment. " + timingNote()), true);
+		source.sendSuccess(() -> Messages.tr("reset_all", "Reset every enchantment, no_conflicts, the anvil, grindstone and enchanting table rules, existing_items, enchantability, villager_trades, loot and mob_equipment. %s", timingNote()), true);
 		reloadDataPacks(source);
 		return 1;
 	}
 
 	private static int reload(CommandSourceStack source) {
 		if (!ConfigManager.reloadFromDisk()) {
-			source.sendFailure(Component.literal("The config file is not valid; the previous settings stay active. See the server log for the error."));
+			source.sendFailure(Messages.tr("reload.invalid", "The config file is not valid; the previous settings stay active. See the server log for the error."));
 			return 0;
 		}
 
 		reloadDataPacks(source);
 		List<Identifier> pending = pendingRestart();
-		source.sendSuccess(() -> Component.literal("Reloaded " + ConfigManager.path().getFileName() + ". " + timingNote()), true);
+		source.sendSuccess(() -> Messages.tr("reload", "Reloaded %s. %s", ConfigManager.path().getFileName().toString(), timingNote()), true);
 		if (!pending.isEmpty()) {
-			source.sendSuccess(() -> Component.literal(pending.size() + " enchantment(s) have max_level/weight changes waiting for a restart: " + pending), false);
+			source.sendSuccess(() -> Messages.tr("reload.pending", "%s enchantment(s) have max_level/weight changes waiting for a restart: %s", pending.size(), pending.toString()), false);
 		}
+		PresetCommand.sendWarnings(source, ConfigManager.get());
 		return 1;
 	}
 
@@ -256,11 +261,11 @@ public final class EnchConfigCommand {
 			return true;
 		} catch (IOException e) {
 			EnchantmentConfig.LOGGER.warn("Could not save config: {}", e.getMessage());
-			source.sendFailure(Component.literal("Could not save config: " + e.getMessage()));
+			source.sendFailure(Messages.tr("save.failed", "Could not save config: %s", String.valueOf(e.getMessage())));
 			return false;
 		} catch (IllegalArgumentException e) {
 			// A model limit (e.g. list size) was hit; the snapshot and file are unchanged.
-			source.sendFailure(Component.literal("Not changed: " + e.getMessage()));
+			source.sendFailure(Messages.tr("save.invalid", "Not changed: %s", String.valueOf(e.getMessage())));
 			return false;
 		}
 	}
@@ -269,15 +274,14 @@ public final class EnchConfigCommand {
 	static void reloadDataPacks(CommandSourceStack source) {
 		source.getServer().reloadResources(source.getServer().getPackRepository().getSelectedIds()).exceptionally(throwable -> {
 			EnchantmentConfig.LOGGER.warn("Data pack reload failed", throwable);
-			source.sendFailure(Component.literal("Data pack reload failed; see the server log"));
+			source.sendFailure(Messages.tr("reload.failed", "Data pack reload failed; see the server log"));
 			return null;
 		});
 	}
 
-	private static String timingNote() {
-		return "enabled/enchantability: " + Setting.Timing.DATA_RELOAD.description + "; conflicts/supported_items: " + Setting.Timing.IMMEDIATE.description
-				+ "; anvil/grindstone/enchanting_table/existing_items/villager_trades/loot/mob_equipment/trade_max_level/sources: " + Setting.Timing.IMMEDIATE.description
-				+ "; max_level/weight: " + Setting.Timing.RESTART.description + ".";
+	private static Component timingNote() {
+		return Messages.tr("timing.note", "enabled/enchantability: %s; conflicts/supported_items, anvil/grindstone/enchanting_table/existing_items/villager_trades/loot/mob_equipment/trade_max_level/sources: %s; max_level/weight: %s.",
+				Setting.Timing.DATA_RELOAD.description(), Setting.Timing.IMMEDIATE.description(), Setting.Timing.RESTART.description());
 	}
 
 	private static EnchantmentSettings settingsOf(ConfigData config, Identifier id) {

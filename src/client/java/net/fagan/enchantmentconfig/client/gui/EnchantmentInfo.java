@@ -14,6 +14,7 @@ import net.minecraft.core.HolderSet;
 import net.minecraft.core.RegistryAccess;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
+import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.enchantment.Enchantment;
@@ -28,31 +29,31 @@ import net.minecraft.world.item.enchantment.Enchantment;
  *                  enchantments with their own tags are sorted too; {@link #OTHER_ITEMS} if none match
  */
 public record EnchantmentInfo(Holder.Reference<Enchantment> holder, Identifier id, String name, String modName, List<String> itemTypes) {
-	public static final String OTHER_ITEMS = "Other";
+	public static final String OTHER_ITEMS = "other";
 
-	/** Filter label and representative item. Types whose item does not exist are skipped. */
+	/** Item type id (its label is the lang key {@code enchanmentconfig.gui.item_type.<id>}) and representative item. Types whose item does not exist are skipped. */
 	private static final Map<String, String> ITEM_TYPES = new LinkedHashMap<>();
 
 	static {
-		ITEM_TYPES.put("Sword", "diamond_sword");
-		ITEM_TYPES.put("Axe", "diamond_axe");
-		ITEM_TYPES.put("Pickaxe", "diamond_pickaxe");
-		ITEM_TYPES.put("Shovel", "diamond_shovel");
-		ITEM_TYPES.put("Hoe", "diamond_hoe");
-		ITEM_TYPES.put("Spear", "diamond_spear");
-		ITEM_TYPES.put("Mace", "mace");
-		ITEM_TYPES.put("Trident", "trident");
-		ITEM_TYPES.put("Bow", "bow");
-		ITEM_TYPES.put("Crossbow", "crossbow");
-		ITEM_TYPES.put("Fishing rod", "fishing_rod");
-		ITEM_TYPES.put("Helmet", "diamond_helmet");
-		ITEM_TYPES.put("Chestplate", "diamond_chestplate");
-		ITEM_TYPES.put("Leggings", "diamond_leggings");
-		ITEM_TYPES.put("Boots", "diamond_boots");
-		ITEM_TYPES.put("Elytra", "elytra");
-		ITEM_TYPES.put("Shears", "shears");
-		ITEM_TYPES.put("Shield", "shield");
-		ITEM_TYPES.put("Brush", "brush");
+		ITEM_TYPES.put("sword", "diamond_sword");
+		ITEM_TYPES.put("axe", "diamond_axe");
+		ITEM_TYPES.put("pickaxe", "diamond_pickaxe");
+		ITEM_TYPES.put("shovel", "diamond_shovel");
+		ITEM_TYPES.put("hoe", "diamond_hoe");
+		ITEM_TYPES.put("spear", "diamond_spear");
+		ITEM_TYPES.put("mace", "mace");
+		ITEM_TYPES.put("trident", "trident");
+		ITEM_TYPES.put("bow", "bow");
+		ITEM_TYPES.put("crossbow", "crossbow");
+		ITEM_TYPES.put("fishing_rod", "fishing_rod");
+		ITEM_TYPES.put("helmet", "diamond_helmet");
+		ITEM_TYPES.put("chestplate", "diamond_chestplate");
+		ITEM_TYPES.put("leggings", "diamond_leggings");
+		ITEM_TYPES.put("boots", "diamond_boots");
+		ITEM_TYPES.put("elytra", "elytra");
+		ITEM_TYPES.put("shears", "shears");
+		ITEM_TYPES.put("shield", "shield");
+		ITEM_TYPES.put("brush", "brush");
 	}
 
 	/** Every enchantment the connected server has, sorted by name. */
@@ -89,6 +90,11 @@ public record EnchantmentInfo(Holder.Reference<Enchantment> holder, Identifier i
 		return FabricLoader.getInstance().getModContainer(namespace)
 				.map(mod -> mod.getMetadata().getName())
 				.orElse(namespace);
+	}
+
+	/** The display name of an item type id. */
+	public static Component itemTypeName(String type) {
+		return GuiText.t("item_type." + type);
 	}
 
 	/** Text the search box matches: display name, id and mod name. */

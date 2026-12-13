@@ -30,6 +30,7 @@ import net.fagan.enchantmentconfig.config.LootCategory;
 import net.fagan.enchantmentconfig.config.LootSettings;
 import net.fagan.enchantmentconfig.config.MobEquipmentSettings;
 import net.fagan.enchantmentconfig.config.TradeSettings;
+import net.fagan.enchantmentconfig.preset.ConfigFolder;
 
 /**
  * Server-to-client copy of the server's full config. There is deliberately no client-to-server
@@ -43,13 +44,16 @@ import net.fagan.enchantmentconfig.config.TradeSettings;
  * read them from its own registry, because the server sends it the already-modified definitions,
  * and the config screen needs them to show and reset to the defaults.
  */
-public record ConfigSyncPayload(int protocol, @Nullable ConfigData config, Map<Identifier, DataPackValues> defaults) implements CustomPacketPayload {
+public record ConfigSyncPayload(int protocol, @Nullable ConfigData config, Map<Identifier, DataPackValues> defaults, List<String> presets)
+		implements CustomPacketPayload {
 	/**
 	 * 2: added the anvil and grindstone sections. 3: added enchanting_table, existing_items and
 	 * enchantability. 4: added villager_trades, loot, mob_equipment and per-enchantment
-	 * trade_max_level and sources. 5: added the data pack defaults.
+	 * trade_max_level and sources. 5: added the data pack defaults. 6: added the user preset names.
 	 */
-	public static final int PROTOCOL = 5;
+	public static final int PROTOCOL = 6;
+	/** Bounds the preset list of a packet; far more than anyone keeps in a folder. */
+	public static final int MAX_PRESETS = 1024;
 	public static final Type<ConfigSyncPayload> TYPE = new Type<>(EnchantmentConfig.id("config_sync"));
 	/** Upper bound for the split (large) payload; a vanilla-sized config is a few kilobytes. */
 	public static final int MAX_SIZE = 8 * 1024 * 1024;
@@ -60,14 +64,16 @@ public record ConfigSyncPayload(int protocol, @Nullable ConfigData config, Map<I
 
 	public ConfigSyncPayload {
 		defaults = Map.copyOf(defaults);
+		presets = List.copyOf(presets);
 	}
 
-	/** The current snapshot plus the data pack defaults recorded by the last registry load. */
+	/** The current snapshot plus the data pack defaults recorded by the last registry load and the server's user presets. */
 	public static ConfigSyncPayload of(ConfigData config) {
 		Map<Identifier, DataPackValues> defaults = new LinkedHashMap<>();
 		DataPackDefaults.all().forEach((id, s) -> defaults.put(id,
 				new DataPackValues(Objects.requireNonNull(s.maxLevel()), Objects.requireNonNull(s.weight()))));
-		return new ConfigSyncPayload(PROTOCOL, config, defaults);
+		List<String> presets = ConfigFolder.PRESETS.names();
+		return new ConfigSyncPayload(PROTOCOL, config, defaults, presets.subList(0, Math.min(presets.size(), MAX_PRESETS)));
 	}
 
 	@Override
@@ -112,13 +118,15 @@ public record ConfigSyncPayload(int protocol, @Nullable ConfigData config, Map<I
 			buf.writeVarInt(values.maxLevel());
 			buf.writeVarInt(values.weight());
 		});
+		buf.writeVarInt(payload.presets.size());
+		payload.presets.forEach(name -> buf.writeUtf(name, ConfigFolder.MAX_NAME_LENGTH));
 	}
 
 	private static ConfigSyncPayload read(FriendlyByteBuf buf) {
 		int protocol = buf.readVarInt();
 		if (protocol != PROTOCOL) {
 			buf.skipBytes(buf.readableBytes());
-			return new ConfigSyncPayload(protocol, null, Map.of());
+			return new ConfigSyncPayload(protocol, null, Map.of(), List.of());
 		}
 
 		boolean noConflicts = buf.readBoolean();
@@ -154,8 +162,14 @@ public record ConfigSyncPayload(int protocol, @Nullable ConfigData config, Map<I
 					Math.clamp(buf.readVarInt(), EnchantmentSettings.MIN_WEIGHT, EnchantmentSettings.MAX_WEIGHT)));
 		}
 
+		int presetCount = readCount(buf, MAX_PRESETS);
+		List<String> presets = new ArrayList<>(presetCount);
+		for (int i = 0; i < presetCount; i++) {
+			presets.add(buf.readUtf(ConfigFolder.MAX_NAME_LENGTH));
+		}
+
 		return new ConfigSyncPayload(protocol, new ConfigData(noConflicts, anvil, grindstone, enchantingTable, existingItems, enchantability,
-				trades, loot, mobEquipment, enchantments), defaults);
+				trades, loot, mobEquipment, enchantments), defaults, presets);
 	}
 
 	private static void writeAnvil(FriendlyByteBuf buf, AnvilSettings anvil) {

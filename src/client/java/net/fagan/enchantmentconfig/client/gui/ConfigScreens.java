@@ -5,7 +5,6 @@ import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.AlertScreen;
 import net.minecraft.client.gui.screens.Screen;
-import net.minecraft.network.chat.Component;
 
 import org.jspecify.annotations.Nullable;
 
@@ -40,7 +39,6 @@ public final class ConfigScreens {
 
 	static void showYaclMissing(Screen parent) {
 		Minecraft.getInstance().gui.setScreen(new AlertScreen(() -> Minecraft.getInstance().gui.setScreen(parent),
-				Component.literal("YACL is not installed"),
-				Component.literal("Install YetAnotherConfigLib (YACL) to view and edit enchantment settings. The list and reset still work without it.")));
+				GuiText.t("yacl_missing"), GuiText.t("yacl_missing.message")));
 	}
 }

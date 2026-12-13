@@ -2,6 +2,7 @@ package net.fagan.enchantmentconfig.client.gui;
 
 import java.util.List;
 import java.util.function.Consumer;
+import java.util.function.Function;
 
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -20,10 +21,13 @@ import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.client.multiplayer.ClientPacketListener;
 import net.minecraft.network.chat.CommonComponents;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.MutableComponent;
 
 import org.jspecify.annotations.Nullable;
 
+import net.fagan.enchantmentconfig.client.ClientSettings;
 import net.fagan.enchantmentconfig.client.ClientSyncedConfig;
+import net.fagan.enchantmentconfig.config.BalanceWarnings;
 import net.fagan.enchantmentconfig.config.EnchantmentSettings;
 
 /**
@@ -33,12 +37,15 @@ import net.fagan.enchantmentconfig.config.EnchantmentSettings;
  * even without YACL, which only the settings screens need.
  */
 public class EnchantmentListScreen extends Screen {
-	private static final Component TITLE = Component.literal("Enchantment Config");
-	private static final Component SEARCH_HINT = Component.literal("Search name, id or mod").withStyle(EditBox.SEARCH_HINT_STYLE);
+	private static final Component TITLE = GuiText.t("title");
+	private static final Component SEARCH_HINT = GuiText.t("list.search").withStyle(EditBox.SEARCH_HINT_STYLE);
+	private static final int FOOTER_BUTTON_WIDTH = 120;
 	private static final int ROW_HEIGHT = 24;
 
 	private final @Nullable Screen parent;
-	private final HeaderAndFooterLayout layout = new HeaderAndFooterLayout(this, 66, 33);
+	private final HeaderAndFooterLayout layout = new HeaderAndFooterLayout(this, 78, 56);
+	private final Runnable onSync = this::updateWarnings;
+	private @Nullable StringWidget warningsLine;
 	private List<EnchantmentInfo> infos = List.of();
 	private EnchantmentFilter filter = EnchantmentFilter.NONE;
 	private @Nullable EnchantmentList list;
@@ -59,30 +66,70 @@ public class EnchantmentListScreen extends Screen {
 		header.defaultCellSetting().alignHorizontallyCenter();
 		header.addChild(new StringWidget(title, font));
 		header.addChild(new StringWidget(statusLine(), font));
+		warningsLine = header.addChild(new StringWidget(Component.empty(), font));
 		LinearLayout filters = header.addChild(LinearLayout.horizontal().spacing(6));
 		EditBox search = filters.addChild(new EditBox(font, 0, 0, 150, 20, SEARCH_HINT));
 		search.setHint(SEARCH_HINT);
 		search.setValue(filter.query());
 		search.setResponder(text -> applyFilter(filter.withQuery(text)));
-		filters.addChild(filterButton("Mod", EnchantmentFilter.choices(infos, EnchantmentInfo::modName), filter.mod(),
-				value -> applyFilter(filter.withMod(value))));
-		filters.addChild(filterButton("Items", EnchantmentInfo.itemTypeChoices(infos), filter.itemType(),
-				value -> applyFilter(filter.withItemType(value))));
+		filters.addChild(filterButton(GuiText.t("list.filter.mod"), EnchantmentFilter.choices(infos, EnchantmentInfo::modName), filter.mod(),
+				Component::literal, value -> applyFilter(filter.withMod(value))));
+		filters.addChild(filterButton(GuiText.t("list.filter.items"), EnchantmentInfo.itemTypeChoices(infos), filter.itemType(),
+				EnchantmentInfo::itemTypeName, value -> applyFilter(filter.withItemType(value))));
 
 		list = layout.addToContents(new EnchantmentList());
 
-		LinearLayout footer = layout.addToFooter(LinearLayout.horizontal().spacing(8));
-		Button global = footer.addChild(Button.builder(Component.literal("Global settings"), b -> openGlobal()).width(110).build());
+		LinearLayout footer = layout.addToFooter(LinearLayout.vertical().spacing(4));
+		LinearLayout serverRow = footer.addChild(LinearLayout.horizontal().spacing(8));
+		Button global = serverRow.addChild(Button.builder(GuiText.t("list.global"), b -> openGlobal()).width(FOOTER_BUTTON_WIDTH).build());
 		global.active = ClientSyncedConfig.status() == ClientSyncedConfig.Status.RECEIVED && ConfigScreens.hasYacl();
-		Button resetAll = footer.addChild(Button.builder(Component.literal("Reset everything"), b -> confirmResetAll()).width(110).build());
+		Button presets = serverRow.addChild(Button.builder(GuiText.t("list.presets"), b -> minecraft.gui.setScreen(new PresetsScreen(this))).width(FOOTER_BUTTON_WIDTH).build());
+		presets.active = ClientSyncedConfig.status() == ClientSyncedConfig.Status.RECEIVED;
+		Button resetAll = serverRow.addChild(Button.builder(GuiText.t("list.reset_all"), b -> confirmResetAll()).width(FOOTER_BUTTON_WIDTH).build());
 		resetAll.active = ConfigCommandSender.canEdit();
-		resetAll.setTooltip(Tooltip.create(Component.literal("Resets every enchantment and every global setting to vanilla/data pack values on the server.")));
-		footer.addChild(Button.builder(CommonComponents.GUI_DONE, b -> onClose()).width(110).build());
+		resetAll.setTooltip(Tooltip.create(GuiText.t("list.reset_all.tooltip")));
+		LinearLayout clientRow = footer.addChild(LinearLayout.horizontal().spacing(8));
+		clientRow.addChild(CycleButton.onOffBuilder(ClientSettings.bookDescriptions())
+				.withTooltip(value -> Tooltip.create(GuiText.t("list.book_descriptions.tooltip")))
+				.create(0, 0, FOOTER_BUTTON_WIDTH * 2 + 8, 20, GuiText.t("list.book_descriptions"), (button, value) -> ClientSettings.setBookDescriptions(value)));
+		clientRow.addChild(Button.builder(CommonComponents.GUI_DONE, b -> onClose()).width(FOOTER_BUTTON_WIDTH).build());
 
 		layout.visitWidgets(this::addRenderableWidget);
 		applyFilter(filter);
+		updateWarnings();
 		repositionElements();
 		setInitialFocus(search);
+		ClientSyncedConfig.addListener(onSync);
+	}
+
+	@Override
+	public void removed() {
+		ClientSyncedConfig.removeListener(onSync);
+	}
+
+	/** Shows how many balance warnings the server's config raises, with the list as a tooltip. */
+	private void updateWarnings() {
+		if (warningsLine == null) {
+			return;
+		}
+		List<BalanceWarnings.Warning> warnings = ClientSyncedConfig.status() == ClientSyncedConfig.Status.RECEIVED ? Sharing.currentWarnings() : List.of();
+		if (warnings.isEmpty()) {
+			warningsLine.setMessage(Component.empty());
+			warningsLine.setTooltip(null);
+		} else {
+			warningsLine.setMessage(GuiText.t("warnings.count", warnings.size()).withStyle(ChatFormatting.GOLD));
+			warningsLine.setTooltip(Tooltip.create(warningsText(warnings)));
+		}
+		layout.arrangeElements();
+	}
+
+	/** The warnings as one multi-line text, for tooltips and the global screen. */
+	static Component warningsText(List<BalanceWarnings.Warning> warnings) {
+		MutableComponent text = Component.empty();
+		for (int i = 0; i < warnings.size(); i++) {
+			text.append(i == 0 ? "- " : "\n- ").append(warnings.get(i).message());
+		}
+		return text;
 	}
 
 	@Override
@@ -101,19 +148,19 @@ public class EnchantmentListScreen extends Screen {
 	private Component statusLine() {
 		return switch (ClientSyncedConfig.status()) {
 			case RECEIVED -> ConfigCommandSender.canEdit()
-					? Component.literal(infos.size() + " enchantments. Changes are sent to the server as /enchconfig commands.").withStyle(ChatFormatting.GRAY)
-					: Component.literal("Read-only: only operators can change these settings.").withStyle(ChatFormatting.YELLOW);
-			case SERVER_WITHOUT_MOD -> Component.literal("This server does not run Enchantment Config.").withStyle(ChatFormatting.YELLOW);
-			case UNSUPPORTED_PROTOCOL -> Component.literal("This server runs a different Enchantment Config version.").withStyle(ChatFormatting.YELLOW);
-			case AWAITING, DISCONNECTED -> Component.literal("Join a world or server to see its enchantment settings.").withStyle(ChatFormatting.YELLOW);
+					? GuiText.t("status.editable", infos.size()).withStyle(ChatFormatting.GRAY)
+					: GuiText.t("status.read_only").withStyle(ChatFormatting.YELLOW);
+			case SERVER_WITHOUT_MOD -> GuiText.t("status.server_without_mod").withStyle(ChatFormatting.YELLOW);
+			case UNSUPPORTED_PROTOCOL -> GuiText.t("status.unsupported_protocol").withStyle(ChatFormatting.YELLOW);
+			case AWAITING, DISCONNECTED -> GuiText.t("status.disconnected").withStyle(ChatFormatting.YELLOW);
 		};
 	}
 
-	private CycleButton<String> filterButton(String name, List<String> values, String current, Consumer<String> onChange) {
+	private CycleButton<String> filterButton(Component name, List<String> values, String current, Function<String, Component> label, Consumer<String> onChange) {
 		String initial = values.contains(current) ? current : EnchantmentFilter.ANY;
-		return CycleButton.<String>builder(value -> Component.literal(value.isEmpty() ? "Any" : value), initial)
+		return CycleButton.<String>builder(value -> value.isEmpty() ? GuiText.t("list.filter.any") : label.apply(value), initial)
 				.withValues(values)
-				.create(0, 0, 110, 20, Component.literal(name), (button, value) -> onChange.accept(value));
+				.create(0, 0, 110, 20, name, (button, value) -> onChange.accept(value));
 	}
 
 	private void applyFilter(EnchantmentFilter newFilter) {
@@ -141,9 +188,7 @@ public class EnchantmentListScreen extends Screen {
 				ConfigCommandSender.resetAll();
 			}
 			minecraft.gui.setScreen(this);
-		}, Component.literal("Reset everything?"),
-				Component.literal("Every enchantment and every global setting on the server goes back to vanilla/data pack values. "
-						+ "Max level and weight changes take effect after a server restart.")));
+		}, GuiText.t("list.reset_all.confirm"), GuiText.t("list.reset_all.confirm.message")));
 	}
 
 	private class EnchantmentList extends ObjectSelectionList<EnchantmentList.Entry> {
@@ -175,13 +220,17 @@ public class EnchantmentListScreen extends Screen {
 				boolean enabled = settings == null || settings.enabled();
 				Component name = enabled
 						? Component.literal(info.name())
-						: Component.literal(info.name()).withStyle(ChatFormatting.RED).append(Component.literal(" (disabled)").withStyle(ChatFormatting.RED));
-				String levels = "max " + info.holder().value().getMaxLevel() + ", weight " + info.holder().value().getWeight();
+						: Component.literal(info.name()).withStyle(ChatFormatting.RED).append(GuiText.t("list.disabled").withStyle(ChatFormatting.RED));
+				Component levels = GuiText.t("list.levels", info.holder().value().getMaxLevel(), info.holder().value().getWeight());
 				int x = getContentX();
 				int y = getContentY();
 				graphics.text(font, name, x, y + 1, 0xFFFFFFFF);
 				graphics.text(font, levels, getContentRight() - font.width(levels), y + 1, 0xFFA0A0A0);
-				graphics.text(font, info.id() + "  ·  " + info.modName() + "  ·  " + String.join(", ", info.itemTypes()), x, y + 12, 0xFF808080);
+				MutableComponent details = Component.literal(info.id() + "  ·  " + info.modName() + "  ·  ");
+				for (int i = 0; i < info.itemTypes().size(); i++) {
+					details.append(i == 0 ? "" : ", ").append(EnchantmentInfo.itemTypeName(info.itemTypes().get(i)));
+				}
+				graphics.text(font, details, x, y + 12, 0xFF808080);
 			}
 
 			@Override

@@ -47,6 +47,25 @@ public final class ConfigCommandSender {
 		send("enchconfig reset all");
 	}
 
+	public static void applyPreset(String name) {
+		send("enchconfig preset apply " + name);
+	}
+
+	public static void savePreset(String name) {
+		send("enchconfig preset save " + name);
+	}
+
+	public static void deletePreset(String name) {
+		send("enchconfig preset delete " + name);
+	}
+
+	/** Longest share string that still fits a command packet, together with its command prefix. */
+	public static final int MAX_IMPORT_LENGTH = 32767 - "enchconfig import string ".length();
+
+	public static void importString(String shareString) {
+		send("enchconfig import string " + shareString);
+	}
+
 	private static void send(String command) {
 		ClientPacketListener connection = Minecraft.getInstance().getConnection();
 		if (connection == null || !canEdit()) {

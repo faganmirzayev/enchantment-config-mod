@@ -9,6 +9,7 @@
 			"net.fagan.enchantmentconfig.gametest.SingleplayerConfigTest",
 			"net.fagan.enchantmentconfig.gametest.DedicatedServerSyncTest",
 			"net.fagan.enchantmentconfig.gametest.ConfigGuiTest",
+			"net.fagan.enchantmentconfig.gametest.PresetSharingTest",
 			"net.fagan.enchantmentconfig.gametest.AnvilMultiplayerTest",
 			"net.fagan.enchantmentconfig.gametest.GrindstoneMultiplayerTest",
 			"net.fagan.enchantmentconfig.gametest.EnchantingTableMultiplayerTest",

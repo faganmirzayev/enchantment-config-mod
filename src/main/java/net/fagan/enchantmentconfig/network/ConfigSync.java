@@ -45,6 +45,11 @@ public final class ConfigSync {
 		ConfigManager.addListener(ConfigSync::broadcast);
 	}
 
+	/** Sends the current config to everyone again, for changes outside the snapshot such as the preset list. */
+	public static void resync() {
+		broadcast(ConfigManager.get());
+	}
+
 	private static void broadcast(ConfigData config) {
 		MinecraftServer srv = server;
 		if (srv == null) {

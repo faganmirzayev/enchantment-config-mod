@@ -1,5 +1,6 @@
 package net.fagan.enchantmentconfig.client;
 
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -17,6 +18,7 @@ import org.jspecify.annotations.Nullable;
 import net.fagan.enchantmentconfig.EnchantmentConfig;
 import net.fagan.enchantmentconfig.config.ConfigData;
 import net.fagan.enchantmentconfig.config.EffectiveConfig;
+import net.fagan.enchantmentconfig.config.EnchantmentSettings;
 import net.fagan.enchantmentconfig.network.ConfigSyncPayload;
 
 /**
@@ -39,6 +41,7 @@ public final class ClientSyncedConfig {
 
 	private static volatile ConfigData config = ConfigData.EMPTY;
 	private static volatile Map<Identifier, ConfigSyncPayload.DataPackValues> defaults = Map.of();
+	private static volatile List<String> presets = List.of();
 	private static volatile Status status = Status.DISCONNECTED;
 	private static final List<Runnable> LISTENERS = new CopyOnWriteArrayList<>();
 
@@ -51,6 +54,18 @@ public final class ClientSyncedConfig {
 	/** The data pack max level and weight of an enchantment on this server, or null if the server did not load it. */
 	public static ConfigSyncPayload.@Nullable DataPackValues defaults(Identifier id) {
 		return defaults.get(id);
+	}
+
+	/** Every enchantment's data pack max level and weight, in the form the config model uses for defaults. */
+	public static Map<Identifier, EnchantmentSettings> allDefaults() {
+		Map<Identifier, EnchantmentSettings> all = new LinkedHashMap<>();
+		defaults.forEach((id, values) -> all.put(id, EnchantmentSettings.of(values.maxLevel(), values.weight())));
+		return all;
+	}
+
+	/** The names of the server's saved (user) presets. */
+	public static List<String> presets() {
+		return presets;
 	}
 
 	/** Runs on the client thread after every config the server sends, and after a disconnect. */
@@ -99,6 +114,7 @@ public final class ClientSyncedConfig {
 
 		config = payload.config();
 		defaults = payload.defaults();
+		presets = payload.presets();
 		status = Status.RECEIVED;
 		notifyListeners();
 		EnchantmentConfig.LOGGER.info("Received Enchantment Config from server: {} entries, {} disabled, no_conflicts={}",
@@ -108,6 +124,7 @@ public final class ClientSyncedConfig {
 	private static void reset(Status newStatus) {
 		config = ConfigData.EMPTY;
 		defaults = Map.of();
+		presets = List.of();
 		status = newStatus;
 		notifyListeners();
 	}

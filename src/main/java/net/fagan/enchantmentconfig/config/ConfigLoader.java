@@ -65,6 +65,11 @@ final class ConfigLoader {
 			return new Result.Malformed(e.getMessage());
 		}
 
+		return parse(root, path.toString());
+	}
+
+	/** Migrates and parses a config document; {@code origin} names it in log messages. */
+	static Result parse(JsonElement root, String origin) {
 		if (!root.isJsonObject()) {
 			return new Result.Malformed("top level must be a JSON object");
 		}
@@ -76,7 +81,7 @@ final class ConfigLoader {
 
 		if (version > ConfigMigrator.CURRENT_VERSION) {
 			LOGGER.warn("Config: {} is format version {}, but this mod version only understands up to {}; loading what it can",
-					path, version, ConfigMigrator.CURRENT_VERSION);
+					origin, version, ConfigMigrator.CURRENT_VERSION);
 		}
 
 		ConfigMigrator.Migrated migrated = ConfigMigrator.migrate(root.getAsJsonObject(), version);
@@ -84,6 +89,17 @@ final class ConfigLoader {
 	}
 
 	static void write(Path path, ConfigData data) throws IOException {
+		JsonObject root = toJson(data);
+		Files.createDirectories(path.getParent());
+		Path temp = path.resolveSibling(path.getFileName() + ".tmp");
+		try (Writer writer = Files.newBufferedWriter(temp, StandardCharsets.UTF_8)) {
+			GSON.toJson(root, writer);
+		}
+		Files.move(temp, path, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+	}
+
+	/** The whole config as a JSON document in the current format, with its version field. */
+	static JsonObject toJson(ConfigData data) {
 		JsonObject root = new JsonObject();
 		root.addProperty(ConfigMigrator.VERSION_FIELD, ConfigMigrator.CURRENT_VERSION);
 		root.addProperty("no_conflicts", data.noConflicts());
@@ -98,13 +114,7 @@ final class ConfigLoader {
 		JsonObject enchantments = new JsonObject();
 		data.enchantments().forEach((id, s) -> enchantments.add(id.toString(), toJson(s)));
 		root.add("enchantments", enchantments);
-
-		Files.createDirectories(path.getParent());
-		Path temp = path.resolveSibling(path.getFileName() + ".tmp");
-		try (Writer writer = Files.newBufferedWriter(temp, StandardCharsets.UTF_8)) {
-			GSON.toJson(root, writer);
-		}
-		Files.move(temp, path, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+		return root;
 	}
 
 	private static ConfigData parseRoot(JsonObject root) {

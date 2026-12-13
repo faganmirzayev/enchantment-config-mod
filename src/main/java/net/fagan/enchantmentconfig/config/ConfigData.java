@@ -97,6 +97,27 @@ public record ConfigData(
 		return withEnchantments(copy);
 	}
 
+	/**
+	 * Drops entries that only repeat the data pack defaults (or say nothing at all), so a shared
+	 * config carries only real changes. Entries for enchantments without known defaults are kept.
+	 */
+	public ConfigData withoutDefaultEntries(Map<Identifier, EnchantmentSettings> defaults) {
+		Map<Identifier, EnchantmentSettings> kept = new LinkedHashMap<>(enchantments);
+		kept.entrySet().removeIf(e -> e.getValue().equals(EnchantmentSettings.of(null, null)) || e.getValue().equals(defaults.get(e.getKey())));
+		return withEnchantments(kept);
+	}
+
+	/** Adds the defaults for every enchantment that has no entry, as the generated file does. */
+	public ConfigData withDefaultEntries(Map<Identifier, EnchantmentSettings> defaults) {
+		Map<Identifier, EnchantmentSettings> filled = new LinkedHashMap<>(enchantments);
+		defaults.forEach((id, settings) -> {
+			if (filled.size() < MAX_ENCHANTMENTS) {
+				filled.putIfAbsent(id, settings);
+			}
+		});
+		return withEnchantments(filled);
+	}
+
 	public Set<Identifier> disabledIds() {
 		return enchantments.entrySet().stream()
 				.filter(e -> !e.getValue().enabled())

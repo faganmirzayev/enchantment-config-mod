@@ -157,8 +157,8 @@ final class GlobalSettingsCommand {
 			return 0;
 		}
 		Object value = option.read.apply(ConfigManager.get());
-		source.sendSuccess(() -> Component.literal("Set " + option.section + "." + option.key + " = " + value
-				+ " (" + Setting.Timing.IMMEDIATE.description + ")"), true);
+		source.sendSuccess(() -> Messages.tr("set", "Set %s = %s (%s)", option.section + "." + option.key, String.valueOf(value),
+				Setting.Timing.IMMEDIATE.description()), true);
 		return 1;
 	}
 

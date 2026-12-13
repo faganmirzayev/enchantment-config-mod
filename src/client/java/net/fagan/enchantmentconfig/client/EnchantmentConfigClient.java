@@ -17,7 +17,9 @@ import net.fagan.enchantmentconfig.client.gui.ConfigScreens;
 public class EnchantmentConfigClient implements ClientModInitializer {
 	@Override
 	public void onInitializeClient() {
+		ClientSettings.load();
 		ClientSyncedConfig.register();
+		BookTooltips.register();
 		ClientEnchantPreview.register();
 
 		// Unbound by default so it cannot clash with other mods; Mod Menu's config button is the other way in.
