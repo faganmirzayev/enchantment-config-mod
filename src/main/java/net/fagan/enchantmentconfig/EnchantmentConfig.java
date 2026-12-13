@@ -1,5 +1,7 @@
 package net.fagan.enchantmentconfig;
 
+import java.nio.file.Files;
+
 import net.fabricmc.api.ModInitializer;
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
@@ -37,7 +39,14 @@ public class EnchantmentConfig implements ModInitializer {
 		EnchantPreview.register();
 		EnchantabilityRules.register();
 		ExistingItemRules.register();
-		ServerLifecycleEvents.START_DATA_PACK_RELOAD.register((server, resources) -> ConfigManager.reloadFromDisk());
+		ServerLifecycleEvents.START_DATA_PACK_RELOAD.register((server, resources) -> {
+			ConfigManager.reloadFromDisk();
+			// A file deleted while the server runs is regenerated right away with the data pack defaults,
+			// so "delete and reload" resets the config instead of leaving no file until the next restart.
+			if (!Files.exists(ConfigManager.path())) {
+				ConfigManager.addMissing(DataPackDefaults.all());
+			}
+		});
 		ServerLifecycleEvents.SERVER_STARTED.register(server -> {
 			ConfigManager.addMissing(DataPackDefaults.all());
 			logSummary();

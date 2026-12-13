@@ -268,11 +268,14 @@ public class PresetSharingTest implements FabricClientGameTest {
 		connection.waitForServerboundPackets();
 		context.waitFor(mc -> !ConfigManager.get().noConflicts(), 200);
 		check(true, "confirming sends /enchconfig preset apply vanilla");
+		// Wait for the client copy too, or the next wait could pass on the old (overpowered) copy.
+		context.waitFor(mc -> !ClientSyncedConfig.get().noConflicts(), 200);
 
 		// Warnings reach the list and global screens once the server config has some.
 		server.runCommand("enchconfig set global no_conflicts true");
 		context.waitFor(mc -> ClientSyncedConfig.get().noConflicts(), 200);
-		check(context.computeOnClient(mc -> Sharing.currentWarnings().size() == 2), "the synced config's warnings are computed on the client");
+		List<String> clientWarnings = context.computeOnClient(mc -> Sharing.currentWarnings().stream().map(BalanceWarnings.Warning::id).toList());
+		check(clientWarnings.size() == 2, "the synced config's warnings are computed on the client: " + clientWarnings);
 		context.runOnClient(mc -> mc.gui.setScreen(GlobalScreenFactory.create(null)));
 		context.waitTick();
 		check(context.computeOnClient(mc -> allOptions((YACLScreen) mc.gui.screen()).stream()
@@ -320,7 +323,8 @@ public class PresetSharingTest implements FabricClientGameTest {
 
 	private static void bookDescriptions(ClientGameTestContext context) {
 		List<String> withDescriptions = tooltip(context, true);
-		int sharpness = withDescriptions.indexOf("Sharpness III");
+		// Other mods may colour enchantment names with formatting codes, so compare the plain text.
+		int sharpness = withDescriptions.stream().map(net.minecraft.ChatFormatting::stripFormatting).toList().indexOf("Sharpness III");
 		check(sharpness >= 0 && withDescriptions.get(sharpness + 1).contains("Increases melee damage."),
 				"an enchanted book shows Sharpness's description right under it " + withDescriptions);
 		int mending = withDescriptions.indexOf("Mending");

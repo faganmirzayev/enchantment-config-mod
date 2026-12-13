@@ -3,13 +3,14 @@
 	"id": "enchanmentconfig",
 	"version": "${version}",
 	"name": "Enchantment Config",
-	"description": "Configure enchantment availability, levels, weights, supported items, conflicts, anvil costs and grindstone behavior from a server-side config file and commands.",
+	"description": "Configure every enchantment and every way to get one: enable or disable, max levels, weights, supported items and conflicts, plus anvil, grindstone, enchanting table, villager trade, loot and mob gear rules. Server-side config with commands, presets, share strings and an optional in-game GUI. Works with modded enchantments.",
 	"authors": [
-		"Me!"
+		"Fagan"
 	],
 	"contact": {
-		"homepage": "https://fabricmc.net/",
-		"sources": "https://github.com/FabricMC/fabric-example-mod"
+		"homepage": "https://github.com/faganmirzayev/enchantment-config-mod",
+		"sources": "https://github.com/faganmirzayev/enchantment-config-mod",
+		"issues": "https://github.com/faganmirzayev/enchantment-config-mod/issues"
 	},
 	"license": "MIT",
 	"icon": "assets/enchanmentconfig/icon.png",

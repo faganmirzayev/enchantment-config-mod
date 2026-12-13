@@ -14,7 +14,10 @@
 			"net.fagan.enchantmentconfig.gametest.GrindstoneMultiplayerTest",
 			"net.fagan.enchantmentconfig.gametest.EnchantingTableMultiplayerTest",
 			"net.fagan.enchantmentconfig.gametest.AcquisitionSourcesTest",
-			"net.fagan.enchantmentconfig.gametest.ServerWithoutModTest"
+			"net.fagan.enchantmentconfig.gametest.ServerWithoutModTest",
+			"net.fagan.enchantmentconfig.gametest.EdgeCaseTest",
+			"net.fagan.enchantmentconfig.gametest.ModdedEnchantmentsTest",
+			"net.fagan.enchantmentconfig.gametest.PerformanceTest"
 		]
 	},
 	"depends": {

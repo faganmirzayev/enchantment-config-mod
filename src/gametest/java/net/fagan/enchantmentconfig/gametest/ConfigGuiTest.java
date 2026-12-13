@@ -80,7 +80,9 @@ public class ConfigGuiTest implements FabricClientGameTest {
 		check(all.size() == registered && registered > 30, "list shows every registered enchantment (" + registered + ")");
 
 		List<EnchantmentInfo> sharp = filtered(context, EnchantmentFilter.NONE.withQuery("sharp"));
-		check(sharp.size() == 1 && sharp.getFirst().id().equals(SHARPNESS), "search 'sharp' finds only Sharpness");
+		// Mods that add enchantments may add more matches; among the vanilla ones only Sharpness matches.
+		List<EnchantmentInfo> sharpVanilla = sharp.stream().filter(i -> i.id().getNamespace().equals("minecraft")).toList();
+		check(sharpVanilla.size() == 1 && sharpVanilla.getFirst().id().equals(SHARPNESS), "search 'sharp' finds only Sharpness among vanilla enchantments");
 		check(filtered(context, EnchantmentFilter.NONE.withQuery("minecraft:fire_asp")).stream().anyMatch(i -> i.id().equals(mc("fire_aspect"))),
 				"search matches ids");
 
@@ -93,7 +95,8 @@ public class ConfigGuiTest implements FabricClientGameTest {
 				&& boots.stream().noneMatch(i -> i.id().equals(mc("sharpness"))), "item type filter Boots keeps Feather Falling and Protection, drops Sharpness");
 
 		String vanillaMod = all.stream().filter(i -> i.id().equals(SHARPNESS)).findFirst().orElseThrow().modName();
-		check(filtered(context, EnchantmentFilter.NONE.withMod(vanillaMod)).size() == registered, "mod filter '" + vanillaMod + "' keeps all vanilla enchantments");
+		long vanillaCount = all.stream().filter(i -> i.id().getNamespace().equals("minecraft")).count();
+		check(filtered(context, EnchantmentFilter.NONE.withMod(vanillaMod)).size() == vanillaCount, "mod filter '" + vanillaMod + "' keeps all " + vanillaCount + " vanilla enchantments");
 		check(filtered(context, EnchantmentFilter.NONE.withMod("no such mod")).isEmpty(), "mod filter with an unknown mod shows nothing");
 		check(filtered(context, new EnchantmentFilter("edge", vanillaMod, "sword")).size() == 1, "search and filters combine");
 	}
