@@ -56,7 +56,7 @@ Paste each part into the matching field on CurseForge. Nothing has been uploaded
 - `/enchconfig` commands for everything. Anyone can read the settings; only operators can change them.
 - **Presets**: Vanilla, Balanced, Overpowered and Hardcore, plus your own.
 - **Share strings** and exported files, to copy a setup between servers.
-- **Balance warnings** for risky combinations.
+- **Balance warnings** for risky combinations and levels where vanilla formulas break.
 - **In-game GUI** with search and filters (YACL and Mod Menu are optional).
 - **Book descriptions** under each enchantment on enchanted books.
 

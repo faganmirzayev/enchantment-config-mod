@@ -7,6 +7,8 @@ import net.minecraft.world.item.enchantment.Enchantment;
 import net.minecraft.world.item.enchantment.EnchantmentHelper;
 import net.minecraft.world.item.enchantment.ItemEnchantments;
 import net.minecraft.world.item.trading.ItemCost;
+import net.minecraft.world.item.trading.MerchantOffer;
+import net.minecraft.world.item.trading.MerchantOffers;
 
 import net.fagan.enchantmentconfig.config.ConfigManager;
 import net.fagan.enchantmentconfig.config.EnchantmentSettings;
@@ -46,6 +48,27 @@ public final class TradeRules {
 				}
 			}
 		});
+	}
+
+	/**
+	 * Lowers the enchantments of trades a villager already has to their trade max level, so a cap set
+	 * after the trade was rolled still applies. Prices stay: vanilla does not keep the random part of
+	 * the original price, so it cannot be recalculated. Returns the number of offers changed.
+	 */
+	public static int capOffers(MerchantOffers offers) {
+		if (ConfigManager.get().enchantments().values().stream().noneMatch(s -> s.tradeMaxLevel() != null)) {
+			return 0;
+		}
+		int changed = 0;
+		for (MerchantOffer offer : offers) {
+			ItemStack result = offer.getResult();
+			ItemEnchantments before = EnchantmentHelper.getEnchantmentsForCrafting(result);
+			capLevels(result);
+			if (!before.equals(EnchantmentHelper.getEnchantmentsForCrafting(result))) {
+				changed++;
+			}
+		}
+		return changed;
 	}
 
 	/** Applies the book price rules to the trade's main cost, if it sells an enchanted book. */

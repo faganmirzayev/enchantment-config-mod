@@ -54,7 +54,7 @@ Paste each part into the matching field on Modrinth. Nothing has been uploaded.
 - `/enchconfig` commands for everything. Anyone can read the settings; only operators can change them.
 - **Presets**: Vanilla, Balanced, Overpowered and Hardcore, plus your own.
 - **Share strings** (`EC1:...`) and exported files, to copy a setup between servers.
-- **Balance warnings**, for example when protection types can stack or Mending meets Infinity.
+- **Balance warnings**, for example when protection types can stack, Mending meets Infinity, or Lure goes high enough to break fishing.
 - **In-game GUI** with search and filters (YACL for the detailed editors, Mod Menu for the button; both optional).
 - **Book descriptions**: a short explanation under each enchantment on enchanted books.
 

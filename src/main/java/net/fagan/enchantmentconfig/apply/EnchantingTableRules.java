@@ -94,7 +94,7 @@ public final class EnchantingTableRules {
 		if (result.size() < min) {
 			Optional<HolderSet.Named<Enchantment>> tag = access.lookupOrThrow(Registries.ENCHANTMENT).get(EnchantmentTags.IN_ENCHANTING_TABLE);
 			if (tag.isPresent()) {
-				List<EnchantmentInstance> candidates = EnchantmentHelper.getAvailableEnchantmentResults(buttonCost, itemStack, tag.get().stream());
+				List<EnchantmentInstance> candidates = PowerCap.available(buttonCost, itemStack, tag.get().stream());
 				for (EnchantmentInstance chosen : result) {
 					candidates.removeIf(c -> c.enchantment().equals(chosen.enchantment()));
 					EnchantmentHelper.filterCompatibleEnchantments(candidates, chosen);

@@ -12,6 +12,8 @@ import java.util.Set;
 
 import com.google.gson.JsonObject;
 
+import io.netty.buffer.Unpooled;
+
 import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestServerContext;
@@ -21,9 +23,12 @@ import net.fabricmc.fabric.api.item.v1.EnchantingContext;
 
 import net.minecraft.core.Holder;
 import net.minecraft.core.registries.Registries;
+import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.EntityTypes;
+import net.minecraft.world.entity.npc.villager.Villager;
 import net.minecraft.world.inventory.AnvilMenu;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -31,6 +36,8 @@ import net.minecraft.world.item.enchantment.Enchantment;
 import net.minecraft.world.item.enchantment.EnchantmentHelper;
 import net.minecraft.world.item.enchantment.Enchantments;
 import net.minecraft.world.item.enchantment.ItemEnchantments;
+import net.minecraft.world.item.trading.ItemCost;
+import net.minecraft.world.item.trading.MerchantOffer;
 
 import net.fagan.enchantmentconfig.apply.ExistingItemRules;
 import net.fagan.enchantmentconfig.client.ClientSyncedConfig;
@@ -38,6 +45,8 @@ import net.fagan.enchantmentconfig.config.ConfigData;
 import net.fagan.enchantmentconfig.config.ConfigManager;
 import net.fagan.enchantmentconfig.config.EnchantmentSettings;
 import net.fagan.enchantmentconfig.config.ExistingItemPolicy;
+import net.fagan.enchantmentconfig.network.ConfigSync;
+import net.fagan.enchantmentconfig.network.ConfigSyncPayload;
 
 /**
  * Phase 8 stress and edge cases: a hand-edited file full of mistakes (with a UTF-8 BOM), entries for
@@ -86,6 +95,8 @@ public class EdgeCaseTest implements FabricClientGameTest {
 			removedMod(server);
 			hugeLevels(server);
 			corruptFiles(server);
+			syncCodec(server);
+			oldVillagerTrades(server);
 			deletedMidSession(context, sp, server);
 		}
 
@@ -182,13 +193,20 @@ public class EdgeCaseTest implements FabricClientGameTest {
 			return pick.getOrDefault(net.minecraft.core.component.DataComponents.ENCHANTMENTS, ItemEnchantments.EMPTY).isEmpty();
 		}), "existing_items strip: efficiency 200 is removed");
 
-		// Far above vanilla's power range, the enchanting formulas only find enchantments whose max level
-		// was raised far enough to reach it (here sharpness, at 255): a documented limitation.
-		String found = server.computeOnServer(s -> EnchantmentHelper.selectEnchantment(s.overworld().getRandom(), new ItemStack(Items.DIAMOND_SWORD), 2000,
-				s.registryAccess().lookupOrThrow(Registries.ENCHANTMENT).listElements().map(h -> (Holder<Enchantment>) h)).stream()
-				.map(e -> e.enchantment().getRegisteredName() + "=" + e.level()).toList().toString());
-		check(!found.contains("minecraft:") || found.matches("\\[minecraft:sharpness=\\d{3}\\]"),
-				"power 2000 (huge bookshelf or mob power settings) rolls nothing, except a very high level of the raised sharpness: " + found);
+		// Far above vanilla's power range, every enchantment whose range lies below the power comes out at
+		// its max level (PowerCap); sharpness, raised to 255, reaches 2000 on its own.
+		List<String> rolled = server.computeOnServer(s -> {
+			List<String> all = new java.util.ArrayList<>();
+			for (int i = 0; i < 20; i++) {
+				EnchantmentHelper.selectEnchantment(s.overworld().getRandom(), new ItemStack(Items.DIAMOND_SWORD), 2000,
+								s.registryAccess().lookupOrThrow(Registries.ENCHANTMENT).listElements().map(h -> (Holder<Enchantment>) h))
+						.forEach(e -> all.add(e.enchantment().getRegisteredName() + "=" + e.level()
+								+ (e.level() == e.enchantment().value().getMaxLevel() ? "" : "(not max)")));
+			}
+			return all;
+		});
+		check(!rolled.isEmpty() && rolled.stream().allMatch(r -> !r.endsWith("(not max)") || r.startsWith("minecraft:sharpness=")),
+				"power 2000 rolls enchantments, each at its max level (sharpness 255 within its own range): " + rolled.stream().distinct().limit(8).toList());
 		int normal = server.computeOnServer(s -> EnchantmentHelper.selectEnchantment(s.overworld().getRandom(), new ItemStack(Items.DIAMOND_SWORD), 30,
 				s.registryAccess().lookupOrThrow(Registries.ENCHANTMENT).listElements().map(h -> (Holder<Enchantment>) h)).size());
 		check(normal > 0, "power 30 still rolls enchantments: " + normal);
@@ -208,6 +226,50 @@ public class EdgeCaseTest implements FabricClientGameTest {
 
 	private static ServerPlayer player(MinecraftServer s) {
 		return s.getPlayerList().getPlayers().getFirst();
+	}
+
+	/** The compressed sync codec round-trips a config, and the "too large" notice decodes as such. */
+	private static void syncCodec(TestServerContext server) {
+		ConfigSyncPayload sent = server.computeOnServer(s -> ConfigSyncPayload.of(ConfigManager.get()));
+		ConfigSyncPayload received = roundTrip(sent);
+		check(received.config() != null && received.config().equals(sent.config()) && received.defaults().equals(sent.defaults()),
+				"the compressed sync packet decodes to the same config (" + ConfigSync.encodedSize(sent) + " bytes on the wire)");
+		ConfigSyncPayload notice = roundTrip(ConfigSyncPayload.tooLarge());
+		check(notice.isTooLarge() && notice.config() == null, "the 'too large' notice decodes as such");
+	}
+
+	/** A trade_max_level set after a villager rolled its trades still lowers them when a player trades. */
+	private static void oldVillagerTrades(TestServerContext server) {
+		String before = server.computeOnServer(s -> {
+			Villager villager = new Villager(EntityTypes.VILLAGER, s.overworld());
+			villager.getOffers().add(new MerchantOffer(new ItemCost(Items.EMERALD, 30),
+					MenuTestSupport.book(enchantment(s.registryAccess(), Enchantments.SHARPNESS), 5), 12, 1, 0.05f));
+			OLD_TRADER[0] = villager;
+			return MenuTestSupport.describe(villager.getOffers().getFirst().getResult());
+		});
+		server.runCommand("enchconfig set minecraft:sharpness trade_max_level 2");
+		String after = server.computeOnServer(s -> {
+			Villager villager = OLD_TRADER[0];
+			villager.setTradingPlayer(player(s));
+			villager.setTradingPlayer(null);
+			return MenuTestSupport.describe(villager.getOffers().getFirst().getResult())
+					+ " price " + villager.getOffers().getFirst().getBaseCostA().getCount();
+		});
+		check(after.contains("minecraft:sharpness=2") && after.endsWith("price 30"),
+				"an existing trade (" + before + ") is lowered to trade_max_level 2 when a player trades, price kept: " + after);
+		server.runCommand("enchconfig set minecraft:sharpness trade_max_level 0");
+	}
+
+	private static final Villager[] OLD_TRADER = new Villager[1];
+
+	private static ConfigSyncPayload roundTrip(ConfigSyncPayload payload) {
+		FriendlyByteBuf buf = new FriendlyByteBuf(Unpooled.buffer());
+		try {
+			ConfigSyncPayload.CODEC.encode(buf, payload);
+			return ConfigSyncPayload.CODEC.decode(buf);
+		} finally {
+			buf.release();
+		}
 	}
 
 	private static void corruptFiles(TestServerContext server) {

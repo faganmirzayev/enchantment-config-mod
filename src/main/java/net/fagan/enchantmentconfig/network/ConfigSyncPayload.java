@@ -1,12 +1,20 @@
 package net.fagan.enchantmentconfig.network;
 
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.UncheckedIOException;
 import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.zip.GZIPInputStream;
+import java.util.zip.GZIPOutputStream;
 
+import io.netty.buffer.Unpooled;
 import io.netty.handler.codec.DecoderException;
 
 import net.minecraft.network.FriendlyByteBuf;
@@ -40,6 +48,10 @@ import net.fagan.enchantmentconfig.preset.ConfigFolder;
  * the rest and reports {@link #config()} as null instead of failing to decode, which would
  * disconnect it. Bump {@link #PROTOCOL} whenever the wire layout changes.
  *
+ * <p>The body is gzip-compressed: configs are mostly repeated IDs, so this shrinks large ones about
+ * tenfold. A config whose compressed body is still over {@link #MAX_SIZE} is replaced by a
+ * {@linkplain #tooLarge() "too large" notice}, so clients drop their old copy instead of keeping it.
+ *
  * <p>{@code defaults} carries each enchantment's data pack max level and weight. The client cannot
  * read them from its own registry, because the server sends it the already-modified definitions,
  * and the config screen needs them to show and reset to the defaults.
@@ -50,13 +62,16 @@ public record ConfigSyncPayload(int protocol, @Nullable ConfigData config, Map<I
 	 * 2: added the anvil and grindstone sections. 3: added enchanting_table, existing_items and
 	 * enchantability. 4: added villager_trades, loot, mob_equipment and per-enchantment
 	 * trade_max_level and sources. 5: added the data pack defaults. 6: added the user preset names.
+	 * 7: gzip-compressed body, and the "too large" notice.
 	 */
-	public static final int PROTOCOL = 6;
+	public static final int PROTOCOL = 7;
 	/** Bounds the preset list of a packet; far more than anyone keeps in a folder. */
 	public static final int MAX_PRESETS = 1024;
 	public static final Type<ConfigSyncPayload> TYPE = new Type<>(EnchantmentConfig.id("config_sync"));
 	/** Upper bound for the split (large) payload; a vanilla-sized config is a few kilobytes. */
 	public static final int MAX_SIZE = 8 * 1024 * 1024;
+	/** Bounds decompression on the client, so a crafted packet cannot exhaust memory. */
+	public static final int MAX_BODY_SIZE = 64 * 1024 * 1024;
 	public static final StreamCodec<FriendlyByteBuf, ConfigSyncPayload> CODEC = StreamCodec.of(ConfigSyncPayload::write, ConfigSyncPayload::read);
 
 	/** An enchantment's max level and weight as its data pack defined them, before this mod's changes. */
@@ -76,29 +91,67 @@ public record ConfigSyncPayload(int protocol, @Nullable ConfigData config, Map<I
 		return new ConfigSyncPayload(PROTOCOL, config, defaults, presets.subList(0, Math.min(presets.size(), MAX_PRESETS)));
 	}
 
+	/** Tells clients the server's config is too large to send; they fall back to vanilla predictions. */
+	public static ConfigSyncPayload tooLarge() {
+		return new ConfigSyncPayload(PROTOCOL, null, Map.of(), List.of());
+	}
+
+	/** Whether this is the {@link #tooLarge()} notice (rather than a config or an unknown protocol). */
+	public boolean isTooLarge() {
+		return protocol == PROTOCOL && config == null;
+	}
+
 	@Override
 	public Type<ConfigSyncPayload> type() {
 		return TYPE;
 	}
 
 	private static void write(FriendlyByteBuf buf, ConfigSyncPayload payload) {
-		if (payload.config == null) {
-			throw new IllegalStateException("Cannot send a config sync without a config");
-		}
-
 		buf.writeVarInt(PROTOCOL);
-		buf.writeBoolean(payload.config.noConflicts());
-		writeAnvil(buf, payload.config.anvil());
-		writeGrindstone(buf, payload.config.grindstone());
-		writeEnchantingTable(buf, payload.config.enchantingTable());
-		buf.writeVarInt(payload.config.existingItems().ordinal());
-		writeIdValues(buf, payload.config.enchantability().materials());
-		writeIdValues(buf, payload.config.enchantability().items());
-		writeTrades(buf, payload.config.villagerTrades());
-		writeLoot(buf, payload.config.loot());
-		writeMobEquipment(buf, payload.config.mobEquipment());
-		buf.writeVarInt(payload.config.enchantments().size());
-		payload.config.enchantments().forEach((id, s) -> {
+		byte[] body = payload.config == null ? null : compressedBody(payload);
+		buf.writeBoolean(body != null);
+		if (body != null) {
+			buf.writeByteArray(body);
+		} // Otherwise the "too large" notice: no config, or one whose body a client would refuse to unpack.
+	}
+
+	/**
+	 * The gzip-compressed body of a config payload, or null when the uncompressed body is over the
+	 * limit clients accept, in which case only the "too large" notice can be sent.
+	 */
+	public static byte @Nullable [] compressedBody(ConfigSyncPayload payload) {
+		FriendlyByteBuf body = new FriendlyByteBuf(Unpooled.buffer());
+		try {
+			writeBody(body, payload);
+			if (body.readableBytes() > MAX_BODY_SIZE) {
+				return null;
+			}
+			ByteArrayOutputStream compressed = new ByteArrayOutputStream();
+			try (GZIPOutputStream gzip = new GZIPOutputStream(compressed)) {
+				body.readBytes(gzip, body.readableBytes());
+			} catch (IOException e) {
+				throw new UncheckedIOException(e); // In-memory streams do not fail.
+			}
+			return compressed.toByteArray();
+		} finally {
+			body.release();
+		}
+	}
+
+	private static void writeBody(FriendlyByteBuf buf, ConfigSyncPayload payload) {
+		ConfigData config = Objects.requireNonNull(payload.config);
+		buf.writeBoolean(config.noConflicts());
+		writeAnvil(buf, config.anvil());
+		writeGrindstone(buf, config.grindstone());
+		writeEnchantingTable(buf, config.enchantingTable());
+		buf.writeVarInt(config.existingItems().ordinal());
+		writeIdValues(buf, config.enchantability().materials());
+		writeIdValues(buf, config.enchantability().items());
+		writeTrades(buf, config.villagerTrades());
+		writeLoot(buf, config.loot());
+		writeMobEquipment(buf, config.mobEquipment());
+		buf.writeVarInt(config.enchantments().size());
+		config.enchantments().forEach((id, s) -> {
 			buf.writeIdentifier(id);
 			buf.writeBoolean(s.enabled());
 			buf.writeNullable(s.maxLevel(), FriendlyByteBuf::writeVarInt);
@@ -128,7 +181,23 @@ public record ConfigSyncPayload(int protocol, @Nullable ConfigData config, Map<I
 			buf.skipBytes(buf.readableBytes());
 			return new ConfigSyncPayload(protocol, null, Map.of(), List.of());
 		}
+		if (!buf.readBoolean()) {
+			return tooLarge();
+		}
 
+		byte[] raw;
+		try (InputStream in = new GZIPInputStream(new ByteArrayInputStream(buf.readByteArray(MAX_SIZE)))) {
+			raw = in.readNBytes(MAX_BODY_SIZE + 1);
+		} catch (IOException e) {
+			throw new DecoderException("Enchantment Config sync: damaged body", e);
+		}
+		if (raw.length > MAX_BODY_SIZE) {
+			throw new DecoderException("Enchantment Config sync: body expands past " + MAX_BODY_SIZE + " bytes");
+		}
+		return readBody(protocol, new FriendlyByteBuf(Unpooled.wrappedBuffer(raw)));
+	}
+
+	private static ConfigSyncPayload readBody(int protocol, FriendlyByteBuf buf) {
 		boolean noConflicts = buf.readBoolean();
 		AnvilSettings anvil = readAnvil(buf);
 		GrindstoneSettings grindstone = readGrindstone(buf);

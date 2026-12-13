@@ -23,6 +23,12 @@ public final class BalanceWarnings {
 	private static final Identifier PROTECTION = id("protection");
 	private static final Identifier MENDING = id("mending");
 	private static final Identifier INFINITY = id("infinity");
+	private static final Identifier QUICK_CHARGE = id("quick_charge");
+	private static final Identifier LURE = id("lure");
+	/** Each level takes 0.25 s off the crossbow's 1.25 s charge time, so level 5 charges instantly. */
+	private static final int QUICK_CHARGE_INSTANT = 5;
+	/** Each level takes 100 ticks off the 100..600 tick wait, so from level 6 the wait never runs and nothing bites. */
+	private static final int LURE_BROKEN = 6;
 	/** Protection IV on four pieces already reaches the 80% damage reduction cap against most damage. */
 	private static final int PROTECTION_VANILLA_MAX = 4;
 	private static final double LOOT_MULTIPLIER_LIMIT = 3.0;
@@ -58,6 +64,10 @@ public final class BalanceWarnings {
 		}
 
 		levelInflation(config, defaultMaxLevel, warnings);
+		breakpoint(config, QUICK_CHARGE, QUICK_CHARGE_INSTANT, "quick_charge_instant",
+				"Quick Charge %s and above loads crossbows instantly, so they fire as fast as you can click.", warnings);
+		breakpoint(config, LURE, LURE_BROKEN, "lure_broken",
+				"Lure %s and above breaks fishing: the wait for a bite never starts, so nothing is ever caught.", warnings);
 
 		if (config.noConflicts() || removesConflict(config, MENDING, INFINITY) || removesConflict(config, INFINITY, MENDING)) {
 			warnings.add(new Warning("mending_infinity", text("mending_infinity",
@@ -128,6 +138,14 @@ public final class BalanceWarnings {
 			warnings.add(new Warning("level_inflation", text("level_inflation",
 					"%s enchantment(s) go above twice their normal max level (%s).", inflated.size(), listed),
 					inflated.stream().map(BalanceWarnings::enchantmentTarget).toList()));
+		}
+	}
+
+	/** Warns when an enchantment's max level reaches a level where a vanilla formula stops working as intended. */
+	private static void breakpoint(ConfigData config, Identifier id, int level, String key, String fallback, List<Warning> warnings) {
+		EnchantmentSettings settings = config.get(id);
+		if (settings != null && settings.maxLevel() != null && settings.maxLevel() >= level) {
+			warnings.add(new Warning(key, text(key, fallback, level), List.of(enchantmentTarget(id))));
 		}
 	}
 

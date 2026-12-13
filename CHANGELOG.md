@@ -22,7 +22,7 @@ The first release.
 - `/enchconfig` commands for every setting, with read access for everyone and edits for operators.
 - Built-in presets (Vanilla, Balanced, Overpowered, Hardcore) and user presets.
 - Share strings and exported files.
-- Balance warnings.
+- Balance warnings, including levels where vanilla formulas break (Quick Charge 5+, Lure 6+).
 - An in-game GUI (YetAnotherConfigLib for the detailed screens, Mod Menu for a button; both optional).
 - Descriptions under the enchantments of enchanted books.
 
@@ -31,4 +31,6 @@ The first release.
 - Older config formats are migrated automatically, and a backup is kept.
 - Settings for enchantments from removed mods are kept in the file.
 - Deleting the config and reloading regenerates it with the defaults.
-- A config too large to send to clients (over 8 MiB) is applied on the server, logged, and not sent.
+- The config sent to clients is compressed. A config still too large to send (over 8 MiB compressed) is applied on the server and logged, and clients fall back to vanilla predictions instead of being disconnected.
+- Enchanting power far above vanilla's range (big bookshelf or mob power settings) rolls enchantments at their max level instead of nothing.
+- Lowering an enchantment's `trade_max_level` also lowers trades villagers already offer, the next time a player trades with them.

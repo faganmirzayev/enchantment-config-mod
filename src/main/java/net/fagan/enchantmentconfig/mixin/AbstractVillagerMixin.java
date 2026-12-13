@@ -10,10 +10,12 @@ import net.minecraft.world.entity.npc.villager.AbstractVillager;
 import net.minecraft.world.entity.player.Player;
 
 import net.fagan.enchantmentconfig.apply.ExistingItemRules;
+import net.fagan.enchantmentconfig.apply.TradeRules;
 
 /**
  * Villagers and wandering traders set their trading player right before the trade screen sends their
- * offers, so trades rolled before a config change are fixed by the {@code existing_items} policy then.
+ * offers, so trades rolled before a config change are fixed then: by the {@code existing_items} policy, and
+ * down to each enchantment's {@code trade_max_level}.
  */
 @Mixin(AbstractVillager.class)
 abstract class AbstractVillagerMixin {
@@ -22,6 +24,7 @@ abstract class AbstractVillagerMixin {
 		AbstractVillager self = (AbstractVillager) (Object) this;
 		if (player != null && !self.level().isClientSide()) {
 			ExistingItemRules.fixOffers(self.getOffers());
+			TradeRules.capOffers(self.getOffers());
 		}
 	}
 }

@@ -152,6 +152,7 @@ public class EnchantmentListScreen extends Screen {
 					: GuiText.t("status.read_only").withStyle(ChatFormatting.YELLOW);
 			case SERVER_WITHOUT_MOD -> GuiText.t("status.server_without_mod").withStyle(ChatFormatting.YELLOW);
 			case UNSUPPORTED_PROTOCOL -> GuiText.t("status.unsupported_protocol").withStyle(ChatFormatting.YELLOW);
+			case TOO_LARGE -> GuiText.t("status.too_large").withStyle(ChatFormatting.YELLOW);
 			case AWAITING, DISCONNECTED -> GuiText.t("status.disconnected").withStyle(ChatFormatting.YELLOW);
 		};
 	}

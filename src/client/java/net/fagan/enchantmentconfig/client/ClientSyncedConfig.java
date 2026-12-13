@@ -36,7 +36,9 @@ public final class ClientSyncedConfig {
 		AWAITING,
 		RECEIVED,
 		SERVER_WITHOUT_MOD,
-		UNSUPPORTED_PROTOCOL
+		UNSUPPORTED_PROTOCOL,
+		/** The server runs the mod, but its config is too large to send. */
+		TOO_LARGE
 	}
 
 	private static volatile ConfigData config = ConfigData.EMPTY;
@@ -105,6 +107,11 @@ public final class ClientSyncedConfig {
 	}
 
 	private static void accept(ConfigSyncPayload payload) {
+		if (payload.isTooLarge()) {
+			EnchantmentConfig.LOGGER.warn("The server's Enchantment Config is too large to send; using vanilla enchantment rules for predictions on the client");
+			reset(Status.TOO_LARGE);
+			return;
+		}
 		if (payload.config() == null) {
 			EnchantmentConfig.LOGGER.warn("Server sent Enchantment Config sync protocol {}, this client understands {}; using vanilla enchantment rules on the client",
 					payload.protocol(), ConfigSyncPayload.PROTOCOL);

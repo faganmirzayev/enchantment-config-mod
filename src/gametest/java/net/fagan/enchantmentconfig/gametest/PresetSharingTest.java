@@ -151,6 +151,12 @@ public class PresetSharingTest implements FabricClientGameTest {
 				.equals(List.of("loot_levels.chests")), "a chest loot level multiplier above 3 warns");
 		check(warningIds(ConfigData.EMPTY.withMobEquipment(MobEquipmentSettings.VANILLA.withMaxPower(60)), defaults).equals(List.of("mob_power")),
 				"mob max power above 50 warns");
+		check(warningIds(ConfigData.EMPTY.with(mc("quick_charge"), EnchantmentSettings.of(5, 5)), defaults).equals(List.of("quick_charge_instant")),
+				"Quick Charge 5 warns that crossbows load instantly");
+		check(warningIds(ConfigData.EMPTY.with(mc("quick_charge"), EnchantmentSettings.of(4, 5)), defaults).isEmpty(), "Quick Charge 4 does not warn");
+		check(warningIds(ConfigData.EMPTY.with(mc("lure"), EnchantmentSettings.of(6, 2)), defaults).equals(List.of("lure_broken")),
+				"Lure 6 warns that fishing breaks");
+		check(warningIds(ConfigData.EMPTY.with(mc("lure"), EnchantmentSettings.of(5, 2)), defaults).isEmpty(), "Lure 5 does not warn");
 	}
 
 	private static List<String> warningIds(ConfigData config, Map<Identifier, Integer> defaults) {

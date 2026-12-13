@@ -26,7 +26,7 @@ It works with enchantments added by other mods and data packs, and every rule is
 **Tools**
 - Built-in presets: Vanilla, Balanced, Overpowered and Hardcore. You can also save your own.
 - Share strings (`EC1:...`) and exported files, so you can copy a setup between servers.
-- Balance warnings, such as protection stacking or Mending plus Infinity.
+- Balance warnings, such as protection stacking, Mending plus Infinity, or levels where vanilla formulas break (Quick Charge 5+ loads instantly, Lure 6+ stops fish from biting).
 - Short descriptions under the enchantments of enchanted books (a client option).
 
 ## Installation
@@ -83,6 +83,7 @@ The file is `config/enchanmentconfig.json`. It is created the first time a world
 | --- | --- |
 | `max_level`, `weight` | After a world or server restart (the enchantment registry is only built then) |
 | `enabled`, enchantability | On the next data pack reload; the commands and GUI do this for you |
+| `trade_max_level` | New trades immediately; existing trades the next time a player opens trading with that villager (prices stay as rolled) |
 | Everything else | Immediately |
 
 ## Commands

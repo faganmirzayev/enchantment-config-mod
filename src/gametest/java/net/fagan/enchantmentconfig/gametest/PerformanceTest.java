@@ -73,10 +73,25 @@ public class PerformanceTest implements FabricClientGameTest {
 			} else {
 				// Too big for one packet (many enchantment mods): it must be skipped, not kill the connection.
 				context.waitTicks(40);
+				context.waitFor(mc -> ClientSyncedConfig.status() == ClientSyncedConfig.Status.TOO_LARGE, 200);
 				check(server.computeOnServer(s -> s.getPlayerList().getPlayers().size()) == 1 && context.computeOnClient(mc -> mc.getConnection() != null),
-						"an oversized sync packet (" + heavy.payloadBytes + " bytes) is skipped and the player stays connected");
+						"an oversized sync packet (" + heavy.payloadBytes + " bytes) is replaced by the 'too large' notice and the player stays connected");
 			}
 			check(heavy.encodeNs < 500_000_000L, "encoding the worst-case sync packet takes under 0.5 s (" + heavy.encodeNs / 1_000_000 + " ms); it is sent only on changes and joins");
+
+			// A config that stays too large even compressed (random IDs barely compress): clients get the
+			// "too large" notice, drop their copy and stay connected, while the server keeps the config.
+			TestSupport.writeConfig(incompressible().toString());
+			server.runCommand("enchconfig reload");
+			server.waitFor(s -> ConfigManager.get().enchantments().containsKey(net.minecraft.resources.Identifier.parse("perfmod:random_" + (INCOMPRESSIBLE_ENTRIES - 1))), 600);
+			context.waitFor(mc -> ClientSyncedConfig.status() == ClientSyncedConfig.Status.TOO_LARGE, 600);
+			check(server.computeOnServer(s -> s.getPlayerList().getPlayers().size()) == 1 && context.computeOnClient(mc -> mc.getConnection() != null)
+							&& context.computeOnClient(mc -> ClientSyncedConfig.get().enchantments().isEmpty()),
+					"a config still too large after compression sends the 'too large' notice: the client drops its old copy and stays connected");
+			TestSupport.writeConfig(worstCase(realIds).toString());
+			server.runCommand("enchconfig reload");
+			server.waitFor(s -> ConfigManager.get().enchantments().size() == 4096, 600);
+			context.waitFor(mc -> ClientSyncedConfig.status() == ClientSyncedConfig.Status.RECEIVED, 600);
 
 			// The tick with policy clamp and a player holding 36 enchanted items: the scan runs on one tick in 20.
 			server.runOnServer(PerformanceTest::fillInventory);
@@ -179,6 +194,32 @@ public class PerformanceTest implements FabricClientGameTest {
 			entry.addProperty("max_level", 3);
 			enchantments.add("perfmod:filler_" + i, entry);
 		}
+		root.add("enchantments", enchantments);
+		return root;
+	}
+
+	private static final int INCOMPRESSIBLE_ENTRIES = 256;
+
+	/** 256 entries with 1024 random 64-character item IDs each: about 18 MB of sync data that gzip cannot shrink below 8 MiB. */
+	private static JsonObject incompressible() {
+		java.util.Random random = new java.util.Random(42);
+		String alphabet = "abcdefghijklmnopqrstuvwxyz0123456789_";
+		JsonObject enchantments = new JsonObject();
+		for (int i = 0; i < INCOMPRESSIBLE_ENTRIES; i++) {
+			JsonArray items = new JsonArray();
+			for (int j = 0; j < LIST; j++) {
+				StringBuilder path = new StringBuilder(64);
+				for (int k = 0; k < 64; k++) {
+					path.append(alphabet.charAt(random.nextInt(alphabet.length())));
+				}
+				items.add("perfmod:" + path);
+			}
+			JsonObject entry = new JsonObject();
+			entry.add("supported_items", addList(items));
+			enchantments.add("perfmod:random_" + i, entry);
+		}
+		JsonObject root = new JsonObject();
+		root.addProperty("config_version", 4);
 		root.add("enchantments", enchantments);
 		return root;
 	}
