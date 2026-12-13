@@ -22,11 +22,15 @@ public record ConfigData(
 		EnchantingTableSettings enchantingTable,
 		ExistingItemPolicy existingItems,
 		EnchantabilitySettings enchantability,
+		TradeSettings villagerTrades,
+		LootSettings loot,
+		MobEquipmentSettings mobEquipment,
 		Map<Identifier, EnchantmentSettings> enchantments
 ) {
 	/** Vanilla behavior everywhere. */
 	public static final ConfigData EMPTY = new ConfigData(false, AnvilSettings.VANILLA, GrindstoneSettings.VANILLA,
-			EnchantingTableSettings.VANILLA, ExistingItemPolicy.VANILLA, EnchantabilitySettings.VANILLA, Map.of());
+			EnchantingTableSettings.VANILLA, ExistingItemPolicy.VANILLA, EnchantabilitySettings.VANILLA,
+			TradeSettings.VANILLA, LootSettings.VANILLA, MobEquipmentSettings.VANILLA, Map.of());
 	/** Upper bound on configured enchantments; far above any real modpack, but bounds file and packet size. */
 	public static final int MAX_ENCHANTMENTS = 4096;
 
@@ -48,31 +52,43 @@ public record ConfigData(
 	}
 
 	public ConfigData withNoConflicts(boolean value) {
-		return new ConfigData(value, anvil, grindstone, enchantingTable, existingItems, enchantability, enchantments);
+		return new ConfigData(value, anvil, grindstone, enchantingTable, existingItems, enchantability, villagerTrades, loot, mobEquipment, enchantments);
 	}
 
 	public ConfigData withAnvil(AnvilSettings value) {
-		return new ConfigData(noConflicts, value, grindstone, enchantingTable, existingItems, enchantability, enchantments);
+		return new ConfigData(noConflicts, value, grindstone, enchantingTable, existingItems, enchantability, villagerTrades, loot, mobEquipment, enchantments);
 	}
 
 	public ConfigData withGrindstone(GrindstoneSettings value) {
-		return new ConfigData(noConflicts, anvil, value, enchantingTable, existingItems, enchantability, enchantments);
+		return new ConfigData(noConflicts, anvil, value, enchantingTable, existingItems, enchantability, villagerTrades, loot, mobEquipment, enchantments);
 	}
 
 	public ConfigData withEnchantingTable(EnchantingTableSettings value) {
-		return new ConfigData(noConflicts, anvil, grindstone, value, existingItems, enchantability, enchantments);
+		return new ConfigData(noConflicts, anvil, grindstone, value, existingItems, enchantability, villagerTrades, loot, mobEquipment, enchantments);
 	}
 
 	public ConfigData withExistingItems(ExistingItemPolicy value) {
-		return new ConfigData(noConflicts, anvil, grindstone, enchantingTable, value, enchantability, enchantments);
+		return new ConfigData(noConflicts, anvil, grindstone, enchantingTable, value, enchantability, villagerTrades, loot, mobEquipment, enchantments);
 	}
 
 	public ConfigData withEnchantability(EnchantabilitySettings value) {
-		return new ConfigData(noConflicts, anvil, grindstone, enchantingTable, existingItems, value, enchantments);
+		return new ConfigData(noConflicts, anvil, grindstone, enchantingTable, existingItems, value, villagerTrades, loot, mobEquipment, enchantments);
+	}
+
+	public ConfigData withVillagerTrades(TradeSettings value) {
+		return new ConfigData(noConflicts, anvil, grindstone, enchantingTable, existingItems, enchantability, value, loot, mobEquipment, enchantments);
+	}
+
+	public ConfigData withLoot(LootSettings value) {
+		return new ConfigData(noConflicts, anvil, grindstone, enchantingTable, existingItems, enchantability, villagerTrades, value, mobEquipment, enchantments);
+	}
+
+	public ConfigData withMobEquipment(MobEquipmentSettings value) {
+		return new ConfigData(noConflicts, anvil, grindstone, enchantingTable, existingItems, enchantability, villagerTrades, loot, value, enchantments);
 	}
 
 	public ConfigData withEnchantments(Map<Identifier, EnchantmentSettings> value) {
-		return new ConfigData(noConflicts, anvil, grindstone, enchantingTable, existingItems, enchantability, value);
+		return new ConfigData(noConflicts, anvil, grindstone, enchantingTable, existingItems, enchantability, villagerTrades, loot, mobEquipment, value);
 	}
 
 	public ConfigData with(Identifier id, EnchantmentSettings settings) {

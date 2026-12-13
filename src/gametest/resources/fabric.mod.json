@@ -11,6 +11,7 @@
 			"net.fagan.enchantmentconfig.gametest.AnvilMultiplayerTest",
 			"net.fagan.enchantmentconfig.gametest.GrindstoneMultiplayerTest",
 			"net.fagan.enchantmentconfig.gametest.EnchantingTableMultiplayerTest",
+			"net.fagan.enchantmentconfig.gametest.AcquisitionSourcesTest",
 			"net.fagan.enchantmentconfig.gametest.ServerWithoutModTest"
 		]
 	},

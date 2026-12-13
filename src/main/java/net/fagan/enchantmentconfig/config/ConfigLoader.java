@@ -39,7 +39,7 @@ import net.fagan.enchantmentconfig.EnchantmentConfig;
 final class ConfigLoader {
 	private static final Logger LOGGER = EnchantmentConfig.LOGGER;
 	private static final Gson GSON = new GsonBuilder().setPrettyPrinting().serializeNulls().create();
-	private static final Set<String> KNOWN_FIELDS = Set.of("enabled", "max_level", "weight", "supported_items", "conflicts");
+	private static final Set<String> KNOWN_FIELDS = Set.of("enabled", "max_level", "weight", "supported_items", "conflicts", "trade_max_level", "sources");
 
 	/** Outcome of reading the file. */
 	sealed interface Result {
@@ -92,6 +92,9 @@ final class ConfigLoader {
 		root.add(GlobalSectionsJson.ENCHANTING_TABLE, GlobalSectionsJson.write(data.enchantingTable()));
 		root.add(GlobalSectionsJson.EXISTING_ITEMS, GlobalSectionsJson.write(data.existingItems()));
 		root.add(GlobalSectionsJson.ENCHANTABILITY, GlobalSectionsJson.write(data.enchantability()));
+		root.add(AcquisitionSectionsJson.VILLAGER_TRADES, AcquisitionSectionsJson.write(data.villagerTrades()));
+		root.add(AcquisitionSectionsJson.LOOT, AcquisitionSectionsJson.write(data.loot()));
+		root.add(AcquisitionSectionsJson.MOB_EQUIPMENT, AcquisitionSectionsJson.write(data.mobEquipment()));
 		JsonObject enchantments = new JsonObject();
 		data.enchantments().forEach((id, s) -> enchantments.add(id.toString(), toJson(s)));
 		root.add("enchantments", enchantments);
@@ -140,7 +143,10 @@ final class ConfigLoader {
 				GlobalSectionsJson.readGrindstone(root.get(GlobalSectionsJson.GRINDSTONE)),
 				GlobalSectionsJson.readEnchantingTable(root.get(GlobalSectionsJson.ENCHANTING_TABLE)),
 				GlobalSectionsJson.readExistingItems(root.get(GlobalSectionsJson.EXISTING_ITEMS)),
-				GlobalSectionsJson.readEnchantability(root.get(GlobalSectionsJson.ENCHANTABILITY)), enchantments);
+				GlobalSectionsJson.readEnchantability(root.get(GlobalSectionsJson.ENCHANTABILITY)),
+				AcquisitionSectionsJson.readVillagerTrades(root.get(AcquisitionSectionsJson.VILLAGER_TRADES)),
+				AcquisitionSectionsJson.readLoot(root.get(AcquisitionSectionsJson.LOOT)),
+				AcquisitionSectionsJson.readMobEquipment(root.get(AcquisitionSectionsJson.MOB_EQUIPMENT)), enchantments);
 	}
 
 	private static EnchantmentSettings parseSettings(Identifier id, JsonObject json) {
@@ -164,8 +170,34 @@ final class ConfigLoader {
 		Integer weight = parseBoundedInt(id, json, "weight", EnchantmentSettings.MIN_WEIGHT, EnchantmentSettings.MAX_WEIGHT);
 		AddRemove items = parseAddRemove(id, json, "supported_items");
 		AddRemove conflicts = parseAddRemove(id, json, "conflicts");
+		Integer tradeMaxLevel = parseBoundedInt(id, json, "trade_max_level", EnchantmentSettings.MIN_LEVEL, EnchantmentSettings.MAX_LEVEL);
+		EnchantmentSources sources = parseSources(id, json.get("sources"));
 
-		return new EnchantmentSettings(enabled, maxLevel, weight, items.add, items.remove, conflicts.add, conflicts.remove);
+		return new EnchantmentSettings(enabled, maxLevel, weight, items.add, items.remove, conflicts.add, conflicts.remove, tradeMaxLevel, sources);
+	}
+
+	/** Missing sources mean "allowed"; a bad value is logged and treated as allowed. */
+	private static EnchantmentSources parseSources(Identifier id, @Nullable JsonElement element) {
+		EnchantmentSources sources = EnchantmentSources.ALL;
+		if (element == null || element.isJsonNull()) {
+			return sources;
+		}
+		if (!element.isJsonObject()) {
+			LOGGER.warn("Config: {}.sources must be an object of source -> true/false; ignoring it", id);
+			return sources;
+		}
+		for (Map.Entry<String, JsonElement> entry : element.getAsJsonObject().entrySet()) {
+			AcquisitionSource source = AcquisitionSource.byId(entry.getKey());
+			Boolean value = asBoolean(entry.getValue());
+			if (source == null) {
+				LOGGER.warn("Config: unknown source '{}' for {}; expected villager_trades, loot or mob_equipment", entry.getKey(), id);
+			} else if (value == null) {
+				LOGGER.warn("Config: {}.sources.{} must be true or false, got {}; using true", id, source, entry.getValue());
+			} else {
+				sources = sources.with(source, value);
+			}
+		}
+		return sources;
 	}
 
 	/** Returns the value clamped to [min, max], or null if absent, null or not an integer. */
@@ -248,6 +280,12 @@ final class ConfigLoader {
 		json.add("weight", s.weight() == null ? JsonNull.INSTANCE : new JsonPrimitive(s.weight()));
 		json.add("supported_items", addRemoveJson(s.supportedItemsAdd(), s.supportedItemsRemove()));
 		json.add("conflicts", addRemoveJson(s.conflictsAdd(), s.conflictsRemove()));
+		json.add("trade_max_level", s.tradeMaxLevel() == null ? JsonNull.INSTANCE : new JsonPrimitive(s.tradeMaxLevel()));
+		JsonObject sources = new JsonObject();
+		for (AcquisitionSource source : AcquisitionSource.values()) {
+			sources.addProperty(source.id(), s.sources().allows(source));
+		}
+		json.add("sources", sources);
 		return json;
 	}
 

@@ -6,16 +6,24 @@
 		"minVersion": "0.5.5"
 	},
 	"mixins": [
+		"AbstractVillagerMixin",
 		"AnvilMenuMixin",
 		"EnchantmentBuilderAccessor",
 		"EnchantmentHelperMixin",
 		"EnchantmentMenuMixin",
 		"EnchantmentMixin",
+		"EnchantRandomlyFunctionMixin",
+		"EnchantWithLevelsFunctionMixin",
 		"GrindstoneInputSlotMixin",
 		"GrindstoneMenuAccessor",
 		"GrindstoneMenuMixin",
 		"GrindstoneResultSlotMixin",
-		"TagLoaderMixin"
+		"LootContextMixin",
+		"LootTableMixin",
+		"MobMixin",
+		"SetEnchantmentsFunctionMixin",
+		"TagLoaderMixin",
+		"VillagerTradeMixin"
 	],
 	"injectors": {
 		"defaultRequire": 1

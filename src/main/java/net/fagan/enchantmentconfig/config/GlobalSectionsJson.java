@@ -175,7 +175,7 @@ final class GlobalSectionsJson {
 		return json;
 	}
 
-	private static JsonObject section(String name, @Nullable JsonElement element, Set<String> known) {
+	static JsonObject section(String name, @Nullable JsonElement element, Set<String> known) {
 		if (element == null || element.isJsonNull()) {
 			return new JsonObject();
 		}
@@ -191,7 +191,7 @@ final class GlobalSectionsJson {
 		return element.getAsJsonObject();
 	}
 
-	private static boolean bool(JsonObject json, String key, boolean fallback) {
+	static boolean bool(JsonObject json, String key, boolean fallback) {
 		JsonElement element = json.get(key);
 		if (element == null) {
 			return fallback;
@@ -203,7 +203,7 @@ final class GlobalSectionsJson {
 		return fallback;
 	}
 
-	private static int integer(JsonObject json, String key, int fallback, int min, int max) {
+	static int integer(JsonObject json, String key, int fallback, int min, int max) {
 		JsonElement element = json.get(key);
 		if (element == null) {
 			return fallback;
@@ -215,7 +215,7 @@ final class GlobalSectionsJson {
 		return (int) clamp(key, p.getAsDouble(), min, max);
 	}
 
-	private static double multiplier(JsonObject json, String key, double fallback) {
+	static double multiplier(JsonObject json, String key, double fallback) {
 		JsonElement element = json.get(key);
 		if (element == null) {
 			return fallback;
@@ -227,7 +227,7 @@ final class GlobalSectionsJson {
 		return clamp(key, p.getAsDouble(), AnvilSettings.MIN_MULTIPLIER, AnvilSettings.MAX_MULTIPLIER);
 	}
 
-	private static double clamp(String key, double value, double min, double max) {
+	static double clamp(String key, double value, double min, double max) {
 		double clamped = Math.max(min, Math.min(max, value));
 		if (clamped != value) {
 			LOGGER.warn("Config: {} = {} is outside {}..{}; clamped to {}", key, value, min, max, clamped);

@@ -18,6 +18,7 @@ import net.fagan.enchantmentconfig.apply.SupportedItemRules;
 import net.fagan.enchantmentconfig.command.EnchConfigCommand;
 import net.fagan.enchantmentconfig.config.ConfigData;
 import net.fagan.enchantmentconfig.config.ConfigManager;
+import net.fagan.enchantmentconfig.config.EnchantmentSources;
 import net.fagan.enchantmentconfig.network.ConfigSync;
 import net.fagan.enchantmentconfig.network.EnchantPreview;
 
@@ -57,6 +58,9 @@ public class EnchantmentConfig implements ModInitializer {
 				config.noConflicts(), unknown, config.anvil(), config.grindstone());
 		LOGGER.info("Enchantment Config: {}, existing_items={}, {} enchantability overrides", config.enchantingTable(), config.existingItems(),
 				config.enchantability().materials().size() + config.enchantability().items().size());
+		long sourceLimited = config.enchantments().values().stream().filter(s -> !s.sources().equals(EnchantmentSources.ALL) || s.tradeMaxLevel() != null).count();
+		LOGGER.info("Enchantment Config: {}, {}, {}, {} enchantments with source or trade-level limits",
+				config.villagerTrades(), config.loot(), config.mobEquipment(), sourceLimited);
 	}
 
 	public static Identifier id(String path) {

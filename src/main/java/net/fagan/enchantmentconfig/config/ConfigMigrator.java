@@ -16,7 +16,7 @@ import com.google.gson.JsonPrimitive;
  */
 final class ConfigMigrator {
 	static final String VERSION_FIELD = "config_version";
-	static final int CURRENT_VERSION = 3;
+	static final int CURRENT_VERSION = 4;
 
 	/** {@code STEPS.get(n)} migrates version {@code n} to {@code n + 1}. */
 	private static final List<UnaryOperator<JsonObject>> STEPS = List.of(
@@ -27,6 +27,9 @@ final class ConfigMigrator {
 			root -> root,
 			// 2 -> 3: added the optional "enchanting_table", "existing_items" and "enchantability"
 			// sections; absent means vanilla, so again nothing to rewrite.
+			root -> root,
+			// 3 -> 4: added the optional "villager_trades", "loot" and "mob_equipment" sections and the
+			// per-enchantment "trade_max_level" and "sources"; absent means vanilla.
 			root -> root);
 
 	static {

@@ -2,16 +2,28 @@ package net.fagan.enchantmentconfig.mixin;
 
 import com.llamalad7.mixinextras.expression.Expression;
 import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
+import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.ModifyVariable;
 
+import net.minecraft.core.HolderGetter;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.util.RandomSource;
+import net.minecraft.world.DifficultyInstance;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.enchantment.EnchantmentHelper;
+import net.minecraft.world.item.enchantment.providers.EnchantmentProvider;
 
 import net.fagan.enchantmentconfig.apply.EnchantingTableRules;
+import net.fagan.enchantmentconfig.apply.MobEquipmentRules;
 
 /**
- * The bookshelf multiplier and cap. {@code getEnchantmentCost} is only called by the enchanting
+ * Mob gear enchanting ({@code enchantItemFromProvider}, see {@link MobEquipmentRules}) and the
+ * enchanting table's bookshelf multiplier and cap.
+ *
+ * <p>The bookshelf multiplier and cap: {@code getEnchantmentCost} is only called by the enchanting
  * table menu (checked against the 26.4 sources), so changing it cannot affect loot or mobs. Why a
  * mixin: Fabric API has no enchanting table event, and the count is a local inside a lambda of
  * {@code EnchantmentMenu.slotsChanged}; this method receives it as a plain argument.
@@ -28,5 +40,12 @@ abstract class EnchantmentHelperMixin {
 	@ModifyExpressionValue(method = "getEnchantmentCost", at = @At("MIXINEXTRAS:EXPRESSION"), require = 2)
 	private static int enchanmentconfig$bookshelfCap(int original) {
 		return EnchantingTableRules.bookshelfCap();
+	}
+
+	@WrapMethod(method = "enchantItemFromProvider")
+	private static void enchanmentconfig$mobEquipment(ItemStack itemStack, HolderGetter.Provider registryAccess, ResourceKey<EnchantmentProvider> providerKey,
+			DifficultyInstance difficulty, RandomSource random, Operation<Void> original) {
+		MobEquipmentRules.enchantFromProvider(itemStack, registryAccess, providerKey, difficulty, random,
+				() -> original.call(itemStack, registryAccess, providerKey, difficulty, random));
 	}
 }

@@ -2,6 +2,7 @@ package net.fagan.enchantmentconfig.config;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 
 import net.minecraft.resources.Identifier;
 
@@ -11,7 +12,9 @@ import org.jspecify.annotations.Nullable;
  * Overrides for one enchantment as stored in the config file.
  *
  * <p>A {@code null} max level or weight means "keep whatever the data pack defines"; empty add/remove
- * lists mean "no change". An all-default instance therefore reproduces vanilla behavior exactly.
+ * lists mean "no change". A {@code null} trade max level means "the enchantment's max level", and
+ * {@link EnchantmentSources#ALL} lets every random source hand it out. An all-default instance
+ * therefore reproduces vanilla behavior exactly.
  */
 public record EnchantmentSettings(
 		boolean enabled,
@@ -20,7 +23,9 @@ public record EnchantmentSettings(
 		List<Identifier> supportedItemsAdd,
 		List<Identifier> supportedItemsRemove,
 		List<Identifier> conflictsAdd,
-		List<Identifier> conflictsRemove
+		List<Identifier> conflictsRemove,
+		@Nullable Integer tradeMaxLevel,
+		EnchantmentSources sources
 ) {
 	/** Bounds enforced by the vanilla enchantment codec. */
 	public static final int MIN_LEVEL = 1;
@@ -37,6 +42,8 @@ public record EnchantmentSettings(
 	public EnchantmentSettings {
 		checkRange("max_level", maxLevel, MIN_LEVEL, MAX_LEVEL);
 		checkRange("weight", weight, MIN_WEIGHT, MAX_WEIGHT);
+		checkRange("trade_max_level", tradeMaxLevel, MIN_LEVEL, MAX_LEVEL);
+		Objects.requireNonNull(sources, "sources");
 		checkSize("supported_items.add", supportedItemsAdd);
 		checkSize("supported_items.remove", supportedItemsRemove);
 		checkSize("conflicts.add", conflictsAdd);
@@ -48,33 +55,41 @@ public record EnchantmentSettings(
 	}
 
 	public static EnchantmentSettings of(@Nullable Integer maxLevel, @Nullable Integer weight) {
-		return new EnchantmentSettings(true, maxLevel, weight, List.of(), List.of(), List.of(), List.of());
+		return new EnchantmentSettings(true, maxLevel, weight, List.of(), List.of(), List.of(), List.of(), null, EnchantmentSources.ALL);
 	}
 
 	public EnchantmentSettings withEnabled(boolean value) {
-		return new EnchantmentSettings(value, maxLevel, weight, supportedItemsAdd, supportedItemsRemove, conflictsAdd, conflictsRemove);
+		return new EnchantmentSettings(value, maxLevel, weight, supportedItemsAdd, supportedItemsRemove, conflictsAdd, conflictsRemove, tradeMaxLevel, sources);
 	}
 
 	public EnchantmentSettings withMaxLevel(int value) {
-		return new EnchantmentSettings(enabled, value, weight, supportedItemsAdd, supportedItemsRemove, conflictsAdd, conflictsRemove);
+		return new EnchantmentSettings(enabled, value, weight, supportedItemsAdd, supportedItemsRemove, conflictsAdd, conflictsRemove, tradeMaxLevel, sources);
 	}
 
 	public EnchantmentSettings withWeight(int value) {
-		return new EnchantmentSettings(enabled, maxLevel, value, supportedItemsAdd, supportedItemsRemove, conflictsAdd, conflictsRemove);
+		return new EnchantmentSettings(enabled, maxLevel, value, supportedItemsAdd, supportedItemsRemove, conflictsAdd, conflictsRemove, tradeMaxLevel, sources);
+	}
+
+	public EnchantmentSettings withTradeMaxLevel(@Nullable Integer value) {
+		return new EnchantmentSettings(enabled, maxLevel, weight, supportedItemsAdd, supportedItemsRemove, conflictsAdd, conflictsRemove, value, sources);
+	}
+
+	public EnchantmentSettings withSource(AcquisitionSource source, boolean value) {
+		return new EnchantmentSettings(enabled, maxLevel, weight, supportedItemsAdd, supportedItemsRemove, conflictsAdd, conflictsRemove, tradeMaxLevel, sources.with(source, value));
 	}
 
 	/** Moves {@code item} into the add list (or remove list), taking it out of the opposite list. */
 	public EnchantmentSettings withSupportedItem(Identifier item, boolean add) {
 		List<Identifier> adds = toggled(supportedItemsAdd, item, add);
 		List<Identifier> removes = toggled(supportedItemsRemove, item, !add);
-		return new EnchantmentSettings(enabled, maxLevel, weight, adds, removes, conflictsAdd, conflictsRemove);
+		return new EnchantmentSettings(enabled, maxLevel, weight, adds, removes, conflictsAdd, conflictsRemove, tradeMaxLevel, sources);
 	}
 
 	/** Moves {@code other} into the conflict add list (or remove list), taking it out of the opposite list. */
 	public EnchantmentSettings withConflict(Identifier other, boolean add) {
 		List<Identifier> adds = toggled(conflictsAdd, other, add);
 		List<Identifier> removes = toggled(conflictsRemove, other, !add);
-		return new EnchantmentSettings(enabled, maxLevel, weight, supportedItemsAdd, supportedItemsRemove, adds, removes);
+		return new EnchantmentSettings(enabled, maxLevel, weight, supportedItemsAdd, supportedItemsRemove, adds, removes, tradeMaxLevel, sources);
 	}
 
 	public boolean changesDefinition() {

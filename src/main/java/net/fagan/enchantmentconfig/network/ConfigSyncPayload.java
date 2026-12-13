@@ -1,6 +1,7 @@
 package net.fagan.enchantmentconfig.network;
 
 import java.util.ArrayList;
+import java.util.EnumMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -20,8 +21,13 @@ import net.fagan.enchantmentconfig.config.ConfigData;
 import net.fagan.enchantmentconfig.config.EnchantabilitySettings;
 import net.fagan.enchantmentconfig.config.EnchantingTableSettings;
 import net.fagan.enchantmentconfig.config.EnchantmentSettings;
+import net.fagan.enchantmentconfig.config.EnchantmentSources;
 import net.fagan.enchantmentconfig.config.ExistingItemPolicy;
 import net.fagan.enchantmentconfig.config.GrindstoneSettings;
+import net.fagan.enchantmentconfig.config.LootCategory;
+import net.fagan.enchantmentconfig.config.LootSettings;
+import net.fagan.enchantmentconfig.config.MobEquipmentSettings;
+import net.fagan.enchantmentconfig.config.TradeSettings;
 
 /**
  * Server-to-client copy of the server's full config. There is deliberately no client-to-server
@@ -32,8 +38,12 @@ import net.fagan.enchantmentconfig.config.GrindstoneSettings;
  * disconnect it. Bump {@link #PROTOCOL} whenever the wire layout changes.
  */
 public record ConfigSyncPayload(int protocol, @Nullable ConfigData config) implements CustomPacketPayload {
-	/** 2: added the anvil and grindstone sections. 3: added enchanting_table, existing_items and enchantability. */
-	public static final int PROTOCOL = 3;
+	/**
+	 * 2: added the anvil and grindstone sections. 3: added enchanting_table, existing_items and
+	 * enchantability. 4: added villager_trades, loot, mob_equipment and per-enchantment
+	 * trade_max_level and sources.
+	 */
+	public static final int PROTOCOL = 4;
 	public static final Type<ConfigSyncPayload> TYPE = new Type<>(EnchantmentConfig.id("config_sync"));
 	/** Upper bound for the split (large) payload; a vanilla-sized config is a few kilobytes. */
 	public static final int MAX_SIZE = 8 * 1024 * 1024;
@@ -61,6 +71,9 @@ public record ConfigSyncPayload(int protocol, @Nullable ConfigData config) imple
 		buf.writeVarInt(payload.config.existingItems().ordinal());
 		writeIdValues(buf, payload.config.enchantability().materials());
 		writeIdValues(buf, payload.config.enchantability().items());
+		writeTrades(buf, payload.config.villagerTrades());
+		writeLoot(buf, payload.config.loot());
+		writeMobEquipment(buf, payload.config.mobEquipment());
 		buf.writeVarInt(payload.config.enchantments().size());
 		payload.config.enchantments().forEach((id, s) -> {
 			buf.writeIdentifier(id);
@@ -71,6 +84,10 @@ public record ConfigSyncPayload(int protocol, @Nullable ConfigData config) imple
 			writeIds(buf, s.supportedItemsRemove());
 			writeIds(buf, s.conflictsAdd());
 			writeIds(buf, s.conflictsRemove());
+			buf.writeNullable(s.tradeMaxLevel(), FriendlyByteBuf::writeVarInt);
+			buf.writeBoolean(s.sources().villagerTrades());
+			buf.writeBoolean(s.sources().loot());
+			buf.writeBoolean(s.sources().mobEquipment());
 		});
 	}
 
@@ -87,6 +104,9 @@ public record ConfigSyncPayload(int protocol, @Nullable ConfigData config) imple
 		EnchantingTableSettings enchantingTable = readEnchantingTable(buf);
 		ExistingItemPolicy existingItems = readPolicy(buf);
 		EnchantabilitySettings enchantability = new EnchantabilitySettings(readIdValues(buf), readIdValues(buf));
+		TradeSettings trades = readTrades(buf);
+		LootSettings loot = readLoot(buf);
+		MobEquipmentSettings mobEquipment = readMobEquipment(buf);
 		int count = readCount(buf, ConfigData.MAX_ENCHANTMENTS);
 		Map<Identifier, EnchantmentSettings> enchantments = new LinkedHashMap<>();
 		for (int i = 0; i < count; i++) {
@@ -94,10 +114,17 @@ public record ConfigSyncPayload(int protocol, @Nullable ConfigData config) imple
 			boolean enabled = buf.readBoolean();
 			Integer maxLevel = clamp(buf.readNullable(FriendlyByteBuf::readVarInt), EnchantmentSettings.MIN_LEVEL, EnchantmentSettings.MAX_LEVEL);
 			Integer weight = clamp(buf.readNullable(FriendlyByteBuf::readVarInt), EnchantmentSettings.MIN_WEIGHT, EnchantmentSettings.MAX_WEIGHT);
-			enchantments.put(id, new EnchantmentSettings(enabled, maxLevel, weight, readIds(buf), readIds(buf), readIds(buf), readIds(buf)));
+			List<Identifier> itemsAdd = readIds(buf);
+			List<Identifier> itemsRemove = readIds(buf);
+			List<Identifier> conflictsAdd = readIds(buf);
+			List<Identifier> conflictsRemove = readIds(buf);
+			Integer tradeMaxLevel = clamp(buf.readNullable(FriendlyByteBuf::readVarInt), EnchantmentSettings.MIN_LEVEL, EnchantmentSettings.MAX_LEVEL);
+			EnchantmentSources sources = new EnchantmentSources(buf.readBoolean(), buf.readBoolean(), buf.readBoolean());
+			enchantments.put(id, new EnchantmentSettings(enabled, maxLevel, weight, itemsAdd, itemsRemove, conflictsAdd, conflictsRemove, tradeMaxLevel, sources));
 		}
 
-		return new ConfigSyncPayload(protocol, new ConfigData(noConflicts, anvil, grindstone, enchantingTable, existingItems, enchantability, enchantments));
+		return new ConfigSyncPayload(protocol, new ConfigData(noConflicts, anvil, grindstone, enchantingTable, existingItems, enchantability,
+				trades, loot, mobEquipment, enchantments));
 	}
 
 	private static void writeAnvil(FriendlyByteBuf buf, AnvilSettings anvil) {
@@ -154,6 +181,56 @@ public record ConfigSyncPayload(int protocol, @Nullable ConfigData config) imple
 				Math.clamp(buf.readVarInt(), EnchantingTableSettings.MIN_ENCHANTMENTS, EnchantingTableSettings.MAX_ENCHANTMENTS),
 				Math.clamp(buf.readVarInt(), 0, EnchantingTableSettings.MAX_ENCHANTMENTS),
 				buf.readBoolean());
+	}
+
+	private static void writeTrades(FriendlyByteBuf buf, TradeSettings trades) {
+		buf.writeDouble(trades.bookPriceMultiplier());
+		buf.writeVarInt(trades.bookMinPrice());
+		buf.writeVarInt(trades.bookMaxPrice());
+	}
+
+	private static TradeSettings readTrades(FriendlyByteBuf buf) {
+		double multiplier = readMultiplier(buf);
+		int min = Math.clamp(buf.readVarInt(), TradeSettings.MIN_PRICE, TradeSettings.MAX_PRICE);
+		int max = Math.clamp(buf.readVarInt(), min, TradeSettings.MAX_PRICE);
+		return new TradeSettings(multiplier, min, max);
+	}
+
+	private static void writeLoot(FriendlyByteBuf buf, LootSettings loot) {
+		for (LootCategory category : LootCategory.values()) {
+			buf.writeDouble(loot.get(category).enchantChance());
+			buf.writeDouble(loot.get(category).levelMultiplier());
+		}
+	}
+
+	private static LootSettings readLoot(FriendlyByteBuf buf) {
+		Map<LootCategory, LootSettings.Category> categories = new EnumMap<>(LootCategory.class);
+		for (LootCategory category : LootCategory.values()) {
+			categories.put(category, new LootSettings.Category(readChance(buf), readMultiplier(buf)));
+		}
+		return new LootSettings(categories);
+	}
+
+	private static void writeMobEquipment(FriendlyByteBuf buf, MobEquipmentSettings mobs) {
+		buf.writeDouble(mobs.weaponChance());
+		buf.writeDouble(mobs.armorChance());
+		buf.writeBoolean(mobs.scaleWithDifficulty());
+		buf.writeVarInt(mobs.minPower());
+		buf.writeVarInt(mobs.maxPower());
+	}
+
+	private static MobEquipmentSettings readMobEquipment(FriendlyByteBuf buf) {
+		double weapon = readChance(buf);
+		double armor = readChance(buf);
+		boolean scale = buf.readBoolean();
+		int min = Math.clamp(buf.readVarInt(), MobEquipmentSettings.MIN_POWER, MobEquipmentSettings.MAX_POWER);
+		int max = Math.clamp(buf.readVarInt(), min, MobEquipmentSettings.MAX_POWER);
+		return new MobEquipmentSettings(weapon, armor, scale, min, max);
+	}
+
+	private static double readChance(FriendlyByteBuf buf) {
+		double value = buf.readDouble();
+		return Double.isNaN(value) ? 1.0 : Math.clamp(value, 0.0, 1.0);
 	}
 
 	private static ExistingItemPolicy readPolicy(FriendlyByteBuf buf) {

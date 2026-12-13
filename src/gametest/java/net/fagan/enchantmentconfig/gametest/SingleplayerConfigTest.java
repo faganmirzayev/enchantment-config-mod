@@ -42,7 +42,7 @@ public class SingleplayerConfigTest implements FabricClientGameTest {
 			// --- missing file -> generated with data-pack (vanilla) defaults ---
 			check(Files.exists(TestSupport.configPath()), "missing config file is generated on world load");
 			JsonObject root = TestSupport.readConfigJson();
-			check(root.get("config_version").getAsInt() == 3, "generated file has config_version 3");
+			check(root.get("config_version").getAsInt() == 4, "generated file has config_version 4");
 			check(root.getAsJsonObject("anvil").get("too_expensive_cap").getAsInt() == 40
 					&& root.getAsJsonObject("anvil").get("same_level_upgrade").getAsBoolean()
 					&& !root.getAsJsonObject("grindstone").get("transfer_to_book").getAsBoolean(),
@@ -133,7 +133,7 @@ public class SingleplayerConfigTest implements FabricClientGameTest {
 			TestSupport.writeConfig("{\"no_conflicts\": false, \"enchantments\": {\"minecraft:sharpness\": {\"weight\": 2}}}");
 			server.runCommand("enchconfig reload");
 			sp.getConnection().waitForClientboundPackets();
-			check(TestSupport.readConfigJson().get("config_version").getAsInt() == 3, "v0 file rewritten as config_version 3");
+			check(TestSupport.readConfigJson().get("config_version").getAsInt() == 4, "v0 file rewritten as config_version 4");
 			check(Files.exists(TestSupport.configPath().resolveSibling(TestSupport.configPath().getFileName() + ".v0.bak")), "v0 file backed up to .v0.bak");
 			EnchantmentSettings migrated = ConfigManager.get().get(mc("sharpness"));
 			check(migrated != null && Integer.valueOf(2).equals(migrated.weight()), "migrated settings are loaded (sharpness weight 2)");

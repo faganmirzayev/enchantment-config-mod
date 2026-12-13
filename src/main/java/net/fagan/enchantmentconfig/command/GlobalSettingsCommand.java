@@ -32,24 +32,26 @@ import net.fagan.enchantmentconfig.config.ExistingItemPolicy;
 import net.fagan.enchantmentconfig.config.GrindstoneSettings;
 
 /**
- * The {@code anvil}, {@code grindstone}, {@code enchanting_table} and {@code existing_items} branches
- * of {@code /enchconfig get|set}. Every one of these settings is read when it is used (the anvil or
- * grindstone computing its result, the table rolling or charging, the once-a-second item scan), so
- * changes apply immediately.
+ * The global-section branches of {@code /enchconfig get|set}: {@code anvil}, {@code grindstone},
+ * {@code enchanting_table}, {@code existing_items}, and (from {@link AcquisitionOptions})
+ * {@code villager_trades}, {@code loot} and {@code mob_equipment}. Every one of these settings is
+ * read when it is used (the anvil or grindstone computing its result, the table rolling or charging,
+ * the once-a-second item scan, a trade, loot or mob being rolled), so changes apply immediately.
  */
 final class GlobalSettingsCommand {
-	private static final String VALUE = "value";
+	static final String VALUE = "value";
 	private static final String ANVIL = "anvil";
 	private static final String GRINDSTONE = "grindstone";
 	private static final String ENCHANTING_TABLE = "enchanting_table";
 	private static final String EXISTING_ITEMS = "existing_items";
-	private static final List<String> SECTIONS = List.of(ANVIL, GRINDSTONE, ENCHANTING_TABLE, EXISTING_ITEMS);
+	private static final List<String> SECTIONS = List.of(ANVIL, GRINDSTONE, ENCHANTING_TABLE, EXISTING_ITEMS,
+			AcquisitionOptions.VILLAGER_TRADES, AcquisitionOptions.LOOT, AcquisitionOptions.MOB_EQUIPMENT);
 
 	/**
 	 * One configurable value: where it lives, how to parse it, and how to read and replace it.
 	 * {@code suggestions} completes a string argument; null uses the argument type's own.
 	 */
-	private record Option(String section, String key, ArgumentType<?> argument, @Nullable SuggestionProvider<CommandSourceStack> suggestions,
+	record Option(String section, String key, ArgumentType<?> argument, @Nullable SuggestionProvider<CommandSourceStack> suggestions,
 			Function<ConfigData, Object> read, BiFunction<ConfigData, CommandContext<CommandSourceStack>, ConfigData> write) { }
 
 	private static final List<Option> OPTIONS = options();
@@ -97,6 +99,7 @@ final class GlobalSettingsCommand {
 		options.add(new Option(EXISTING_ITEMS, "policy", StringArgument.word(),
 				SuggestionProviders.serverOnly((server, c, builder) -> SuggestionContext.suggest(Arrays.stream(ExistingItemPolicy.values()).map(ExistingItemPolicy::id), builder)),
 				ConfigData::existingItems, (config, c) -> config.withExistingItems(policy(StringArgument.getString(c, VALUE)))));
+		options.addAll(AcquisitionOptions.options());
 		return List.copyOf(options);
 	}
 
@@ -169,7 +172,7 @@ final class GlobalSettingsCommand {
 		return line.toString();
 	}
 
-	private static ArgumentType<Double> multiplier() {
+	static ArgumentType<Double> multiplier() {
 		return DoubleArgument.doubleArg(AnvilSettings.MIN_MULTIPLIER, AnvilSettings.MAX_MULTIPLIER);
 	}
 

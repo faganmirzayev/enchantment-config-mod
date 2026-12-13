@@ -1,5 +1,6 @@
 package net.fagan.enchantmentconfig.apply;
 
+import java.util.Iterator;
 import java.util.Set;
 
 import it.unimi.dsi.fastutil.objects.Object2IntMap;
@@ -17,8 +18,11 @@ import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.item.enchantment.Enchantment;
 import net.minecraft.world.item.enchantment.ItemEnchantments;
+import net.minecraft.world.item.trading.MerchantOffer;
+import net.minecraft.world.item.trading.MerchantOffers;
 
 import net.fagan.enchantmentconfig.config.ConfigData;
 import net.fagan.enchantmentconfig.config.ConfigManager;
@@ -90,6 +94,32 @@ public final class ExistingItemRules {
 		}
 		if (changed > 0) {
 			container.setChanged();
+		}
+		return changed;
+	}
+
+	/**
+	 * Applies the policy to the items villagers sell, in place. An enchanted book left without any
+	 * enchantment is no longer worth selling, so that trade is removed. Returns the number of offers
+	 * changed or removed.
+	 */
+	public static int fixOffers(MerchantOffers offers) {
+		ConfigData config = ConfigManager.get();
+		if (config.existingItems() == ExistingItemPolicy.LEAVE) {
+			return 0;
+		}
+		Set<Identifier> disabled = config.disabledIds();
+		int changed = 0;
+		Iterator<MerchantOffer> iterator = offers.iterator();
+		while (iterator.hasNext()) {
+			ItemStack result = iterator.next().getResult();
+			if (fix(result, config.existingItems(), disabled)) {
+				changed++;
+				ItemEnchantments stored = result.get(DataComponents.STORED_ENCHANTMENTS);
+				if (result.is(Items.ENCHANTED_BOOK) && (stored == null || stored.isEmpty())) {
+					iterator.remove();
+				}
+			}
 		}
 		return changed;
 	}

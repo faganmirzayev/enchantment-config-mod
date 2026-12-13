@@ -18,7 +18,11 @@ enum Setting {
 	SUPPORTED_ITEMS_ADD("supported_items_add", Timing.IMMEDIATE, s -> ids(s.supportedItemsAdd())),
 	SUPPORTED_ITEMS_REMOVE("supported_items_remove", Timing.IMMEDIATE, s -> ids(s.supportedItemsRemove())),
 	CONFLICTS_ADD("conflicts_add", Timing.IMMEDIATE, s -> ids(s.conflictsAdd())),
-	CONFLICTS_REMOVE("conflicts_remove", Timing.IMMEDIATE, s -> ids(s.conflictsRemove()));
+	CONFLICTS_REMOVE("conflicts_remove", Timing.IMMEDIATE, s -> ids(s.conflictsRemove())),
+	TRADE_MAX_LEVEL("trade_max_level", Timing.IMMEDIATE, s -> s.tradeMaxLevel() == null ? "(max level)" : s.tradeMaxLevel().toString()),
+	SOURCE_VILLAGER_TRADES("sources.villager_trades", Timing.IMMEDIATE, s -> String.valueOf(s.sources().villagerTrades())),
+	SOURCE_LOOT("sources.loot", Timing.IMMEDIATE, s -> String.valueOf(s.sources().loot())),
+	SOURCE_MOB_EQUIPMENT("sources.mob_equipment", Timing.IMMEDIATE, s -> String.valueOf(s.sources().mobEquipment()));
 
 	/** When a changed value takes effect, as observed in testing. */
 	enum Timing {

@@ -27,9 +27,12 @@ import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.enchantment.Enchantment;
 
+import org.jspecify.annotations.Nullable;
+
 import net.fagan.enchantmentconfig.EnchantmentConfig;
 import net.fagan.enchantmentconfig.apply.DataPackDefaults;
 import net.fagan.enchantmentconfig.apply.DefinitionModifier;
+import net.fagan.enchantmentconfig.config.AcquisitionSource;
 import net.fagan.enchantmentconfig.config.ConfigData;
 import net.fagan.enchantmentconfig.config.ConfigManager;
 import net.fagan.enchantmentconfig.config.EnchantmentSettings;
@@ -73,7 +76,13 @@ public final class EnchConfigCommand {
 								.then(itemSetting(Setting.SUPPORTED_ITEMS_ADD, true))
 								.then(itemSetting(Setting.SUPPORTED_ITEMS_REMOVE, false))
 								.then(conflictSetting(Setting.CONFLICTS_ADD, true))
-								.then(conflictSetting(Setting.CONFLICTS_REMOVE, false))))
+								.then(conflictSetting(Setting.CONFLICTS_REMOVE, false))
+								// 0 removes the cap: villagers sell up to the enchantment's max level again.
+								.then(Commands.literal(Setting.TRADE_MAX_LEVEL.id).then(Commands.argument(VALUE, IntegerArgument.integer(0, EnchantmentSettings.MAX_LEVEL))
+										.executes(c -> change(c, Setting.TRADE_MAX_LEVEL, s -> s.withTradeMaxLevel(tradeMaxLevel(IntegerArgument.getInteger(c, VALUE)))))))
+								.then(sourceSetting(Setting.SOURCE_VILLAGER_TRADES, AcquisitionSource.VILLAGER_TRADES))
+								.then(sourceSetting(Setting.SOURCE_LOOT, AcquisitionSource.LOOT))
+								.then(sourceSetting(Setting.SOURCE_MOB_EQUIPMENT, AcquisitionSource.MOB_EQUIPMENT))))
 				.then(Commands.literal("reload").requires(Commands.hasPermission(CommandPermissionLevels.LEVEL_GAMEMASTERS))
 						.executes(c -> reload(c.getSource())))
 				.then(reset.requires(Commands.hasPermission(CommandPermissionLevels.LEVEL_GAMEMASTERS))
@@ -103,6 +112,15 @@ public final class EnchConfigCommand {
 		}));
 	}
 
+	private static ArgumentBuilder<CommandSourceStack, ?> sourceSetting(Setting setting, AcquisitionSource source) {
+		return Commands.literal(setting.id).then(Commands.argument(VALUE, BooleanArgument.bool())
+				.executes(c -> change(c, setting, s -> s.withSource(source, BooleanArgument.getBool(c, VALUE)))));
+	}
+
+	private static @Nullable Integer tradeMaxLevel(int value) {
+		return value == 0 ? null : value;
+	}
+
 	private static ArgumentBuilder<CommandSourceStack, ?> conflictSetting(Setting setting, boolean add) {
 		return Commands.literal(setting.id).then(Commands.argument(VALUE, ResourceArgument.resource(Registries.ENCHANTMENT)).executes(c -> {
 			Holder.Reference<Enchantment> other = ResourceArgument.getEnchantment(c, VALUE);
@@ -125,6 +143,14 @@ public final class EnchConfigCommand {
 		StringBuilder line = new StringBuilder(id.toString()).append(": ").append(s.enabled() ? "enabled" : "DISABLED")
 				.append(", max_level ").append(Setting.MAX_LEVEL.format(s))
 				.append(", weight ").append(Setting.WEIGHT.format(s));
+		if (s.tradeMaxLevel() != null) {
+			line.append(", trade_max_level ").append(s.tradeMaxLevel());
+		}
+		for (AcquisitionSource source : AcquisitionSource.values()) {
+			if (!s.sources().allows(source)) {
+				line.append(", no ").append(source.id());
+			}
+		}
 		int edits = s.supportedItemsAdd().size() + s.supportedItemsRemove().size() + s.conflictsAdd().size() + s.conflictsRemove().size();
 		if (edits > 0) {
 			line.append(", ").append(edits).append(" item/conflict edits");
@@ -202,7 +228,7 @@ public final class EnchConfigCommand {
 		if (!saved) {
 			return 0;
 		}
-		source.sendSuccess(() -> Component.literal("Reset every enchantment, no_conflicts, the anvil, grindstone and enchanting table rules, existing_items and enchantability. " + timingNote()), true);
+		source.sendSuccess(() -> Component.literal("Reset every enchantment, no_conflicts, the anvil, grindstone and enchanting table rules, existing_items, enchantability, villager_trades, loot and mob_equipment. " + timingNote()), true);
 		reloadDataPacks(source);
 		return 1;
 	}
@@ -250,7 +276,7 @@ public final class EnchConfigCommand {
 
 	private static String timingNote() {
 		return "enabled/enchantability: " + Setting.Timing.DATA_RELOAD.description + "; conflicts/supported_items: " + Setting.Timing.IMMEDIATE.description
-				+ "; anvil/grindstone/enchanting_table/existing_items: " + Setting.Timing.IMMEDIATE.description
+				+ "; anvil/grindstone/enchanting_table/existing_items/villager_trades/loot/mob_equipment/trade_max_level/sources: " + Setting.Timing.IMMEDIATE.description
 				+ "; max_level/weight: " + Setting.Timing.RESTART.description + ".";
 	}
 

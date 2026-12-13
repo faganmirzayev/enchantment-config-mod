@@ -151,6 +151,9 @@ public class AnvilMultiplayerTest implements FabricClientGameTest {
 
 		/** Opens the anvil, fills it on the server, and returns what the server computed. */
 		ServerSide run(Function<MinecraftServer, ItemStack> left, Function<MinecraftServer, ItemStack> right, @Nullable String name) {
+			// Taking a result can damage and finally break a real anvil (vanilla's 12% chance per use),
+			// which would close the menu at once; put a fresh one back before every run.
+			server.runOnServer(s -> connection.getServerPlayer().level().setBlockAndUpdate(pos, Blocks.ANVIL.defaultBlockState()));
 			MenuTestSupport.open(server, connection, (id, inventory, player) -> new AnvilMenu(id, inventory, ContainerLevelAccess.create(player.level(), pos)));
 			context.waitForScreen(AnvilScreen.class);
 			ServerSide result = server.computeOnServer(s -> {
