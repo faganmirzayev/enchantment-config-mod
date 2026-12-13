@@ -42,11 +42,19 @@ public class SingleplayerConfigTest implements FabricClientGameTest {
 			// --- missing file -> generated with data-pack (vanilla) defaults ---
 			check(Files.exists(TestSupport.configPath()), "missing config file is generated on world load");
 			JsonObject root = TestSupport.readConfigJson();
-			check(root.get("config_version").getAsInt() == 2, "generated file has config_version 2");
+			check(root.get("config_version").getAsInt() == 3, "generated file has config_version 3");
 			check(root.getAsJsonObject("anvil").get("too_expensive_cap").getAsInt() == 40
 					&& root.getAsJsonObject("anvil").get("same_level_upgrade").getAsBoolean()
 					&& !root.getAsJsonObject("grindstone").get("transfer_to_book").getAsBoolean(),
 					"generated file has vanilla anvil/grindstone sections: " + root.get("anvil") + " " + root.get("grindstone"));
+			JsonObject table = root.getAsJsonObject("enchanting_table");
+			check(table.get("lapis_cost_3").getAsInt() == 3 && table.get("level_cost_1").getAsInt() == 1
+					&& table.get("bookshelf_cap").getAsInt() == 15 && table.get("max_enchantments").getAsInt() == 0
+					&& !table.get("show_all_enchantments").getAsBoolean(),
+					"generated file has a vanilla enchanting_table section: " + table);
+			check(root.getAsJsonObject("existing_items").get("policy").getAsString().equals("leave"), "generated file has existing_items policy leave");
+			check(root.getAsJsonObject("enchantability").getAsJsonObject("items").isEmpty()
+					&& root.getAsJsonObject("enchantability").getAsJsonObject("materials").isEmpty(), "generated file has no enchantability overrides");
 			JsonObject sharpness = root.getAsJsonObject("enchantments").getAsJsonObject("minecraft:sharpness");
 			check(sharpness.get("max_level").getAsInt() == 5 && sharpness.get("weight").getAsInt() == 10,
 					"generated sharpness entry has vanilla max_level 5 / weight 10: " + sharpness);
@@ -125,7 +133,7 @@ public class SingleplayerConfigTest implements FabricClientGameTest {
 			TestSupport.writeConfig("{\"no_conflicts\": false, \"enchantments\": {\"minecraft:sharpness\": {\"weight\": 2}}}");
 			server.runCommand("enchconfig reload");
 			sp.getConnection().waitForClientboundPackets();
-			check(TestSupport.readConfigJson().get("config_version").getAsInt() == 2, "v0 file rewritten as config_version 2");
+			check(TestSupport.readConfigJson().get("config_version").getAsInt() == 3, "v0 file rewritten as config_version 3");
 			check(Files.exists(TestSupport.configPath().resolveSibling(TestSupport.configPath().getFileName() + ".v0.bak")), "v0 file backed up to .v0.bak");
 			EnchantmentSettings migrated = ConfigManager.get().get(mc("sharpness"));
 			check(migrated != null && Integer.valueOf(2).equals(migrated.weight()), "migrated settings are loaded (sharpness weight 2)");

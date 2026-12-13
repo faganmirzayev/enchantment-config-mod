@@ -17,7 +17,10 @@ import org.jspecify.annotations.Nullable;
 import net.fagan.enchantmentconfig.EnchantmentConfig;
 import net.fagan.enchantmentconfig.config.AnvilSettings;
 import net.fagan.enchantmentconfig.config.ConfigData;
+import net.fagan.enchantmentconfig.config.EnchantabilitySettings;
+import net.fagan.enchantmentconfig.config.EnchantingTableSettings;
 import net.fagan.enchantmentconfig.config.EnchantmentSettings;
+import net.fagan.enchantmentconfig.config.ExistingItemPolicy;
 import net.fagan.enchantmentconfig.config.GrindstoneSettings;
 
 /**
@@ -29,8 +32,8 @@ import net.fagan.enchantmentconfig.config.GrindstoneSettings;
  * disconnect it. Bump {@link #PROTOCOL} whenever the wire layout changes.
  */
 public record ConfigSyncPayload(int protocol, @Nullable ConfigData config) implements CustomPacketPayload {
-	/** 2: added the anvil and grindstone sections. */
-	public static final int PROTOCOL = 2;
+	/** 2: added the anvil and grindstone sections. 3: added enchanting_table, existing_items and enchantability. */
+	public static final int PROTOCOL = 3;
 	public static final Type<ConfigSyncPayload> TYPE = new Type<>(EnchantmentConfig.id("config_sync"));
 	/** Upper bound for the split (large) payload; a vanilla-sized config is a few kilobytes. */
 	public static final int MAX_SIZE = 8 * 1024 * 1024;
@@ -54,6 +57,10 @@ public record ConfigSyncPayload(int protocol, @Nullable ConfigData config) imple
 		buf.writeBoolean(payload.config.noConflicts());
 		writeAnvil(buf, payload.config.anvil());
 		writeGrindstone(buf, payload.config.grindstone());
+		writeEnchantingTable(buf, payload.config.enchantingTable());
+		buf.writeVarInt(payload.config.existingItems().ordinal());
+		writeIdValues(buf, payload.config.enchantability().materials());
+		writeIdValues(buf, payload.config.enchantability().items());
 		buf.writeVarInt(payload.config.enchantments().size());
 		payload.config.enchantments().forEach((id, s) -> {
 			buf.writeIdentifier(id);
@@ -77,6 +84,9 @@ public record ConfigSyncPayload(int protocol, @Nullable ConfigData config) imple
 		boolean noConflicts = buf.readBoolean();
 		AnvilSettings anvil = readAnvil(buf);
 		GrindstoneSettings grindstone = readGrindstone(buf);
+		EnchantingTableSettings enchantingTable = readEnchantingTable(buf);
+		ExistingItemPolicy existingItems = readPolicy(buf);
+		EnchantabilitySettings enchantability = new EnchantabilitySettings(readIdValues(buf), readIdValues(buf));
 		int count = readCount(buf, ConfigData.MAX_ENCHANTMENTS);
 		Map<Identifier, EnchantmentSettings> enchantments = new LinkedHashMap<>();
 		for (int i = 0; i < count; i++) {
@@ -87,7 +97,7 @@ public record ConfigSyncPayload(int protocol, @Nullable ConfigData config) imple
 			enchantments.put(id, new EnchantmentSettings(enabled, maxLevel, weight, readIds(buf), readIds(buf), readIds(buf), readIds(buf)));
 		}
 
-		return new ConfigSyncPayload(protocol, new ConfigData(noConflicts, anvil, grindstone, enchantments));
+		return new ConfigSyncPayload(protocol, new ConfigData(noConflicts, anvil, grindstone, enchantingTable, existingItems, enchantability, enchantments));
 	}
 
 	private static void writeAnvil(FriendlyByteBuf buf, AnvilSettings anvil) {
@@ -117,6 +127,56 @@ public record ConfigSyncPayload(int protocol, @Nullable ConfigData config) imple
 
 	private static GrindstoneSettings readGrindstone(FriendlyByteBuf buf) {
 		return new GrindstoneSettings(readMultiplier(buf), buf.readBoolean());
+	}
+
+	private static void writeEnchantingTable(FriendlyByteBuf buf, EnchantingTableSettings table) {
+		for (int slot = 0; slot < EnchantingTableSettings.SLOTS; slot++) {
+			buf.writeVarInt(table.lapisCost(slot));
+			buf.writeVarInt(table.levelCost(slot));
+		}
+		buf.writeDouble(table.bookshelfMultiplier());
+		buf.writeVarInt(table.bookshelfCap());
+		buf.writeVarInt(table.minEnchantments());
+		buf.writeVarInt(table.maxEnchantments());
+		buf.writeBoolean(table.showAllEnchantments());
+	}
+
+	private static EnchantingTableSettings readEnchantingTable(FriendlyByteBuf buf) {
+		List<Integer> lapis = new ArrayList<>();
+		List<Integer> levels = new ArrayList<>();
+		for (int slot = 0; slot < EnchantingTableSettings.SLOTS; slot++) {
+			lapis.add(Math.clamp(buf.readVarInt(), EnchantingTableSettings.MIN_LAPIS, EnchantingTableSettings.MAX_LAPIS));
+			levels.add(Math.clamp(buf.readVarInt(), EnchantingTableSettings.MIN_LEVELS, EnchantingTableSettings.MAX_LEVELS));
+		}
+		return new EnchantingTableSettings(lapis, levels,
+				readMultiplier(buf),
+				Math.clamp(buf.readVarInt(), 0, EnchantingTableSettings.MAX_BOOKSHELF_CAP),
+				Math.clamp(buf.readVarInt(), EnchantingTableSettings.MIN_ENCHANTMENTS, EnchantingTableSettings.MAX_ENCHANTMENTS),
+				Math.clamp(buf.readVarInt(), 0, EnchantingTableSettings.MAX_ENCHANTMENTS),
+				buf.readBoolean());
+	}
+
+	private static ExistingItemPolicy readPolicy(FriendlyByteBuf buf) {
+		int ordinal = buf.readVarInt();
+		ExistingItemPolicy[] values = ExistingItemPolicy.values();
+		return ordinal >= 0 && ordinal < values.length ? values[ordinal] : ExistingItemPolicy.VANILLA;
+	}
+
+	private static void writeIdValues(FriendlyByteBuf buf, Map<Identifier, Integer> map) {
+		buf.writeVarInt(map.size());
+		map.forEach((id, value) -> {
+			buf.writeIdentifier(id);
+			buf.writeVarInt(value);
+		});
+	}
+
+	private static Map<Identifier, Integer> readIdValues(FriendlyByteBuf buf) {
+		int size = readCount(buf, EnchantabilitySettings.MAX_ENTRIES);
+		Map<Identifier, Integer> map = new LinkedHashMap<>();
+		for (int i = 0; i < size; i++) {
+			map.put(buf.readIdentifier(), Math.clamp(buf.readVarInt(), EnchantabilitySettings.MIN_VALUE, EnchantabilitySettings.MAX_VALUE));
+		}
+		return map;
 	}
 
 	private static double readMultiplier(FriendlyByteBuf buf) {

@@ -19,10 +19,14 @@ public record ConfigData(
 		boolean noConflicts,
 		AnvilSettings anvil,
 		GrindstoneSettings grindstone,
+		EnchantingTableSettings enchantingTable,
+		ExistingItemPolicy existingItems,
+		EnchantabilitySettings enchantability,
 		Map<Identifier, EnchantmentSettings> enchantments
 ) {
 	/** Vanilla behavior everywhere. */
-	public static final ConfigData EMPTY = new ConfigData(false, AnvilSettings.VANILLA, GrindstoneSettings.VANILLA, Map.of());
+	public static final ConfigData EMPTY = new ConfigData(false, AnvilSettings.VANILLA, GrindstoneSettings.VANILLA,
+			EnchantingTableSettings.VANILLA, ExistingItemPolicy.VANILLA, EnchantabilitySettings.VANILLA, Map.of());
 	/** Upper bound on configured enchantments; far above any real modpack, but bounds file and packet size. */
 	public static final int MAX_ENCHANTMENTS = 4096;
 
@@ -44,19 +48,31 @@ public record ConfigData(
 	}
 
 	public ConfigData withNoConflicts(boolean value) {
-		return new ConfigData(value, anvil, grindstone, enchantments);
+		return new ConfigData(value, anvil, grindstone, enchantingTable, existingItems, enchantability, enchantments);
 	}
 
 	public ConfigData withAnvil(AnvilSettings value) {
-		return new ConfigData(noConflicts, value, grindstone, enchantments);
+		return new ConfigData(noConflicts, value, grindstone, enchantingTable, existingItems, enchantability, enchantments);
 	}
 
 	public ConfigData withGrindstone(GrindstoneSettings value) {
-		return new ConfigData(noConflicts, anvil, value, enchantments);
+		return new ConfigData(noConflicts, anvil, value, enchantingTable, existingItems, enchantability, enchantments);
+	}
+
+	public ConfigData withEnchantingTable(EnchantingTableSettings value) {
+		return new ConfigData(noConflicts, anvil, grindstone, value, existingItems, enchantability, enchantments);
+	}
+
+	public ConfigData withExistingItems(ExistingItemPolicy value) {
+		return new ConfigData(noConflicts, anvil, grindstone, enchantingTable, value, enchantability, enchantments);
+	}
+
+	public ConfigData withEnchantability(EnchantabilitySettings value) {
+		return new ConfigData(noConflicts, anvil, grindstone, enchantingTable, existingItems, value, enchantments);
 	}
 
 	public ConfigData withEnchantments(Map<Identifier, EnchantmentSettings> value) {
-		return new ConfigData(noConflicts, anvil, grindstone, value);
+		return new ConfigData(noConflicts, anvil, grindstone, enchantingTable, existingItems, enchantability, value);
 	}
 
 	public ConfigData with(Identifier id, EnchantmentSettings settings) {

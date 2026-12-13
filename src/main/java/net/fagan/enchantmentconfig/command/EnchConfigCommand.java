@@ -49,6 +49,10 @@ public final class EnchConfigCommand {
 		LiteralArgumentBuilder<CommandSourceStack> set = Commands.literal("set");
 		GlobalSettingsCommand.addGet(get);
 		GlobalSettingsCommand.addSet(set);
+		EnchantabilityCommand.addGet(get);
+		EnchantabilityCommand.addSet(set);
+		LiteralArgumentBuilder<CommandSourceStack> reset = Commands.literal("reset");
+		EnchantabilityCommand.addReset(reset);
 
 		// Reading is open to everyone; anything that writes the file or reloads needs op (gamemaster level).
 		dispatcher.register(Commands.literal("enchconfig")
@@ -72,7 +76,7 @@ public final class EnchConfigCommand {
 								.then(conflictSetting(Setting.CONFLICTS_REMOVE, false))))
 				.then(Commands.literal("reload").requires(Commands.hasPermission(CommandPermissionLevels.LEVEL_GAMEMASTERS))
 						.executes(c -> reload(c.getSource())))
-				.then(Commands.literal("reset").requires(Commands.hasPermission(CommandPermissionLevels.LEVEL_GAMEMASTERS))
+				.then(reset.requires(Commands.hasPermission(CommandPermissionLevels.LEVEL_GAMEMASTERS))
 						.then(Commands.literal("all").executes(c -> resetAll(c.getSource())))
 						.then(enchantmentArgument().executes(c -> reset(c.getSource(), enchantment(c))))));
 	}
@@ -112,6 +116,7 @@ public final class EnchConfigCommand {
 		ConfigData config = ConfigManager.get();
 		source.sendSuccess(() -> Component.literal("Enchantment Config (" + ConfigManager.path().getFileName() + "), no_conflicts=" + config.noConflicts() + ":"), false);
 		GlobalSettingsCommand.summaryLines(config).forEach(line -> source.sendSuccess(() -> Component.literal(" " + line), false));
+		source.sendSuccess(() -> Component.literal(" " + EnchantabilityCommand.summaryLine(config.enchantability())), false);
 		config.enchantments().forEach((id, s) -> source.sendSuccess(() -> Component.literal(" " + summary(id, s)), false));
 		return config.enchantments().size();
 	}
@@ -197,7 +202,7 @@ public final class EnchConfigCommand {
 		if (!saved) {
 			return 0;
 		}
-		source.sendSuccess(() -> Component.literal("Reset every enchantment, no_conflicts and the anvil/grindstone rules. " + timingNote()), true);
+		source.sendSuccess(() -> Component.literal("Reset every enchantment, no_conflicts, the anvil, grindstone and enchanting table rules, existing_items and enchantability. " + timingNote()), true);
 		reloadDataPacks(source);
 		return 1;
 	}
@@ -235,7 +240,7 @@ public final class EnchConfigCommand {
 	}
 
 	/** Rebuilds tags (and re-reads the file, via the reload event) so "enabled" changes reach the game and clients. */
-	private static void reloadDataPacks(CommandSourceStack source) {
+	static void reloadDataPacks(CommandSourceStack source) {
 		source.getServer().reloadResources(source.getServer().getPackRepository().getSelectedIds()).exceptionally(throwable -> {
 			EnchantmentConfig.LOGGER.warn("Data pack reload failed", throwable);
 			source.sendFailure(Component.literal("Data pack reload failed; see the server log"));
@@ -244,8 +249,8 @@ public final class EnchConfigCommand {
 	}
 
 	private static String timingNote() {
-		return "enabled: " + Setting.Timing.DATA_RELOAD.description + "; conflicts/supported_items: " + Setting.Timing.IMMEDIATE.description
-				+ "; anvil/grindstone: " + Setting.Timing.IMMEDIATE.description
+		return "enabled/enchantability: " + Setting.Timing.DATA_RELOAD.description + "; conflicts/supported_items: " + Setting.Timing.IMMEDIATE.description
+				+ "; anvil/grindstone/enchanting_table/existing_items: " + Setting.Timing.IMMEDIATE.description
 				+ "; max_level/weight: " + Setting.Timing.RESTART.description + ".";
 	}
 

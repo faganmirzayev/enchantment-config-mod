@@ -7,5 +7,6 @@ public class EnchantmentConfigClient implements ClientModInitializer {
 	@Override
 	public void onInitializeClient() {
 		ClientSyncedConfig.register();
+		ClientEnchantPreview.register();
 	}
 }

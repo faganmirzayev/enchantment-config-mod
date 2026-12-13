@@ -89,6 +89,9 @@ final class ConfigLoader {
 		root.addProperty("no_conflicts", data.noConflicts());
 		root.add(GlobalSectionsJson.ANVIL, GlobalSectionsJson.write(data.anvil()));
 		root.add(GlobalSectionsJson.GRINDSTONE, GlobalSectionsJson.write(data.grindstone()));
+		root.add(GlobalSectionsJson.ENCHANTING_TABLE, GlobalSectionsJson.write(data.enchantingTable()));
+		root.add(GlobalSectionsJson.EXISTING_ITEMS, GlobalSectionsJson.write(data.existingItems()));
+		root.add(GlobalSectionsJson.ENCHANTABILITY, GlobalSectionsJson.write(data.enchantability()));
 		JsonObject enchantments = new JsonObject();
 		data.enchantments().forEach((id, s) -> enchantments.add(id.toString(), toJson(s)));
 		root.add("enchantments", enchantments);
@@ -134,7 +137,10 @@ final class ConfigLoader {
 		}
 
 		return new ConfigData(noConflicts, GlobalSectionsJson.readAnvil(root.get(GlobalSectionsJson.ANVIL)),
-				GlobalSectionsJson.readGrindstone(root.get(GlobalSectionsJson.GRINDSTONE)), enchantments);
+				GlobalSectionsJson.readGrindstone(root.get(GlobalSectionsJson.GRINDSTONE)),
+				GlobalSectionsJson.readEnchantingTable(root.get(GlobalSectionsJson.ENCHANTING_TABLE)),
+				GlobalSectionsJson.readExistingItems(root.get(GlobalSectionsJson.EXISTING_ITEMS)),
+				GlobalSectionsJson.readEnchantability(root.get(GlobalSectionsJson.ENCHANTABILITY)), enchantments);
 	}
 
 	private static EnchantmentSettings parseSettings(Identifier id, JsonObject json) {

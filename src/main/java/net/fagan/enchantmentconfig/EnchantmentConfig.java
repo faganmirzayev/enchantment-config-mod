@@ -12,11 +12,14 @@ import org.slf4j.LoggerFactory;
 import net.fagan.enchantmentconfig.apply.AcquisitionTagFilter;
 import net.fagan.enchantmentconfig.apply.DataPackDefaults;
 import net.fagan.enchantmentconfig.apply.DefinitionModifier;
+import net.fagan.enchantmentconfig.apply.EnchantabilityRules;
+import net.fagan.enchantmentconfig.apply.ExistingItemRules;
 import net.fagan.enchantmentconfig.apply.SupportedItemRules;
 import net.fagan.enchantmentconfig.command.EnchConfigCommand;
 import net.fagan.enchantmentconfig.config.ConfigData;
 import net.fagan.enchantmentconfig.config.ConfigManager;
 import net.fagan.enchantmentconfig.network.ConfigSync;
+import net.fagan.enchantmentconfig.network.EnchantPreview;
 
 /** Common entrypoint: wires config loading, the appliers and the command into the server lifecycle. */
 public class EnchantmentConfig implements ModInitializer {
@@ -30,6 +33,9 @@ public class EnchantmentConfig implements ModInitializer {
 		DefinitionModifier.register();
 		SupportedItemRules.register();
 		ConfigSync.register();
+		EnchantPreview.register();
+		EnchantabilityRules.register();
+		ExistingItemRules.register();
 		ServerLifecycleEvents.START_DATA_PACK_RELOAD.register((server, resources) -> ConfigManager.reloadFromDisk());
 		ServerLifecycleEvents.SERVER_STARTED.register(server -> {
 			ConfigManager.addMissing(DataPackDefaults.all());
@@ -49,6 +55,8 @@ public class EnchantmentConfig implements ModInitializer {
 		LOGGER.info("Enchantment Config applied: {} definitions changed, {} disabled ({} tag entries removed), no_conflicts={}, {} config entries for enchantments that are not loaded, {}, {}",
 				DefinitionModifier.modifiedCount(), config.disabledIds().size(), AcquisitionTagFilter.lastRemovedCount(),
 				config.noConflicts(), unknown, config.anvil(), config.grindstone());
+		LOGGER.info("Enchantment Config: {}, existing_items={}, {} enchantability overrides", config.enchantingTable(), config.existingItems(),
+				config.enchantability().materials().size() + config.enchantability().items().size());
 	}
 
 	public static Identifier id(String path) {

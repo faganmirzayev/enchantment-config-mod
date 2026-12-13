@@ -6,7 +6,9 @@
 		"minVersion": "0.5.5"
 	},
 	"client": [
-		"AnvilScreenMixin"
+		"AnvilScreenMixin",
+		"EnchantmentOptionButtonMixin",
+		"EnchantmentScreenMixin"
 	],
 	"injectors": {
 		"defaultRequire": 1

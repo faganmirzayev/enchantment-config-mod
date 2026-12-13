@@ -8,6 +8,8 @@
 	"mixins": [
 		"AnvilMenuMixin",
 		"EnchantmentBuilderAccessor",
+		"EnchantmentHelperMixin",
+		"EnchantmentMenuMixin",
 		"EnchantmentMixin",
 		"GrindstoneInputSlotMixin",
 		"GrindstoneMenuAccessor",

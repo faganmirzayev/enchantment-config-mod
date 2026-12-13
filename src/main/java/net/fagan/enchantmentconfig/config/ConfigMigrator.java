@@ -16,7 +16,7 @@ import com.google.gson.JsonPrimitive;
  */
 final class ConfigMigrator {
 	static final String VERSION_FIELD = "config_version";
-	static final int CURRENT_VERSION = 2;
+	static final int CURRENT_VERSION = 3;
 
 	/** {@code STEPS.get(n)} migrates version {@code n} to {@code n + 1}. */
 	private static final List<UnaryOperator<JsonObject>> STEPS = List.of(
@@ -24,6 +24,9 @@ final class ConfigMigrator {
 			root -> root,
 			// 1 -> 2: added the optional "anvil" and "grindstone" sections; absent means vanilla, so
 			// nothing to rewrite. The migrated file is saved with both sections filled in.
+			root -> root,
+			// 2 -> 3: added the optional "enchanting_table", "existing_items" and "enchantability"
+			// sections; absent means vanilla, so again nothing to rewrite.
 			root -> root);
 
 	static {
